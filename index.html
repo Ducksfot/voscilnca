@@ -1,11 +1,596 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="sl">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Document</title>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vesel božič iz Železnikov</title>
+<meta name="description" content="Snežna krogla s plavžem v Železnikih. Potresi jo in prižgi ogenj.">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Alegreya+Sans:wght@400;500&family=Grenze+Gotisch:wght@500&display=swap" rel="stylesheet">
+<style>
+  :root { --ogenj: 0; }
+  * { box-sizing: border-box; margin: 0; }
+  html, body { height: 100%; overflow: hidden; }
+  body {
+    background: linear-gradient(#0d1b2e, #1d3550 62%, #14243a 62.2%, #0a1422);
+    color: #f1ede2;
+    font-family: "Alegreya Sans", "Segoe UI", sans-serif;
+  }
+  /* topel sij, ki se razlije po prostoru, ko plavž zagori */
+  body::before {
+    content: ""; position: fixed; inset: 0; opacity: var(--ogenj);
+    background: radial-gradient(circle at var(--sx, 50%) 60%, #b4501f99, #6b2f2255 38%, transparent 70%);
+  }
+  canvas { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: grab; }
+  canvas:active { cursor: grabbing; }
+  .besedilo {
+    position: fixed; left: 7vw; top: 50%; width: min(34vw, 30rem);
+    transform: translateY(-50%); pointer-events: none;
+  }
+  #sporocilo { transition: opacity .6s; }
+  #sporocilo.skrito { opacity: 0; }
+  h1 {
+    font: 500 clamp(2.7rem, 5.4vw, 5.6rem)/.98 "Grenze Gotisch", Georgia, serif;
+    text-wrap: balance;
+  }
+  p { margin-top: 1.1rem; font-size: clamp(1.1rem, 1.5vw, 1.4rem); line-height: 1.45; max-width: 27em; }
+  button {
+    pointer-events: auto; margin-top: 1.8rem; padding: .75em 1.4em; border: 0; border-radius: 4px;
+    background: #e2a24a; color: #1c1408; font: 500 1.15rem "Alegreya Sans", sans-serif; cursor: pointer;
+  }
+  button:hover { background: #f0b661; }
+  button:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
+  @media (max-aspect-ratio: 1/1) {
+    .besedilo {
+      inset: 0; width: auto; transform: none; padding: 6vh 6vw 5vh; text-align: center;
+      display: flex; flex-direction: column; justify-content: space-between; align-items: center;
+    }
+    h1 { font-size: clamp(2.5rem, 11vw, 4.6rem); }
+    p { margin-top: .6rem; }
+    button { margin: 0; }
+  }
+</style>
+<script type="importmap">
+{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js" } }
+</script>
 </head>
 <body>
-    
+<main class="besedilo">
+  <div id="sporocilo" aria-live="polite">
+    <h1>Vesel božič iz Železnikov</h1>
+    <p>Naj bo pri vas toplo kot ob plavžu.</p>
+  </div>
+  <button id="potresi" type="button" hidden>Potresi kroglo</button>
+</main>
+
+<script type="module">
+import * as THREE from 'three';
+
+const VOSCILA = [
+  ['Vesel božič!', 'Plavž spet gori. Naj bo toplo tudi pri vas doma. Lep pozdrav iz Železnikov.'],
+  ['Srečno 2027!', 'Naj bo novo leto trdno kot železo in lepo kot klekljana čipka.'],
+  ['Mirne praznike!', 'Naj sneg pada počasi, ogenj pa naj nikoli ne ugasne.'],
+];
+
+const mirno = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const rnd = (a, b) => a + Math.random() * (b - a);
+const clamp = THREE.MathUtils.clamp;
+
+/* ---------- prizor ---------- */
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.15;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+document.body.prepend(renderer.domElement);
+const platno = renderer.domElement;
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(30, 1, 0.1, 60);
+const krogla = new THREE.Group();   // vse, kar se trese
+scene.add(krogla);
+
+scene.add(new THREE.HemisphereLight(0x9fc0ea, 0x4a4250, 1.5));
+const luna = new THREE.DirectionalLight(0xcfe0ff, 2.3);
+luna.position.set(-5, 7, 6);
+luna.castShadow = true;
+luna.shadow.mapSize.set(1024, 1024);
+Object.assign(luna.shadow.camera, { left: -3.5, right: 3.5, top: 3.5, bottom: -3.5, near: 1, far: 18 });
+luna.shadow.normalBias = 0.03;
+scene.add(luna);
+
+const mat = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.9, ...o });
+const M = {
+  sneg: mat(0xe9f1fb), zid: mat(0xe8dcc4), streha: mat(0x4d3b35), les: mat(0x5a3a22),
+  smreka: mat(0x1f4a3a), temno: mat(0x15100e),
+  okno: mat(0xffc766, { emissive: 0xffa436, emissiveIntensity: 1.5 }),
+  medenina: mat(0xc9973f, { metalness: 0.35, roughness: 0.4 }),
+};
+function mesh(geo, m, stars, x = 0, y = 0, z = 0) {
+  const o = new THREE.Mesh(geo, m);
+  o.position.set(x, y, z);
+  o.castShadow = o.receiveShadow = true;
+  stars.add(o);
+  return o;
+}
+
+/* ---------- teren: dolina s hribi zadaj ---------- */
+const R = 3, RT = 2.93, TLA = -1.35;
+const zvon = (x, z, cx, cz, s) => Math.exp(-((x - cx) ** 2 + (z - cz) ** 2) / (s * s));
+const visina = (x, z) => TLA
+  + 1.5 * zvon(x, z, -1.5, -2.2, 0.95) + 1.75 * zvon(x, z, 1.1, -2.4, 1.05);
+
+{
+  const poz = [], idx = [], N = 72, K = 26, D = 14;
+  for (let i = 0; i <= N; i++) {
+    const a = i / N * Math.PI * 2, c = Math.cos(a), s = Math.sin(a);
+    let r = 2.5;                                   // rob, kjer se teren dotakne stekla
+    for (let k = 0; k < 30; k++) r = (r + Math.sqrt(Math.max(RT * RT - visina(c * r, s * r) ** 2, 0))) / 2;
+    for (let k = 0; k <= K; k++) { const q = r * k / K; poz.push(c * q, visina(c * q, s * q), s * q); }
+    const fi = Math.acos(clamp(visina(c * r, s * r) / RT, -1, 1));
+    for (let k = 1; k <= D; k++) {
+      const f = fi + (Math.PI - fi) * k / D;
+      poz.push(c * RT * Math.sin(f), RT * Math.cos(f), s * RT * Math.sin(f));
+    }
+  }
+  const W = K + D + 1;
+  for (let i = 0; i < N; i++) for (let k = 0; k < W - 1; k++) {
+    const a = i * W + k, b = a + W;
+    idx.push(a, b, a + 1, b, b + 1, a + 1);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(poz, 3));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  mesh(g, new THREE.MeshStandardMaterial({ color: 0xe9f1fb, roughness: 0.95, side: THREE.DoubleSide }), krogla);
+}
+
+/* Selška Sora */
+{
+  const p = [], ix = [], N = 40;
+  for (let i = 0; i <= N; i++) {
+    const x = -2.1 + 4.2 * i / N, z = 1.5 + 0.16 * Math.sin(x * 2.1);
+    const rob = Math.sqrt(Math.max(RT * RT - TLA * TLA - x * x, 0));
+    const w = 0.17 * Math.sqrt(1 - (2 * i / N - 1) ** 6);
+    p.push(x, TLA + 0.015, Math.min(z - w, rob), x, TLA + 0.015, Math.min(z + w, rob));
+    if (i < N) { const a = i * 2; ix.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
+  g.setIndex(ix); g.computeVertexNormals();
+  mesh(g, mat(0x2c6284, { roughness: 0.25 }), krogla).castShadow = false;
+}
+
+/* ---------- plavž ---------- */
+function kamen() {
+  const c = document.createElement('canvas'); c.width = c.height = 512;
+  const g = c.getContext('2d');
+  g.fillStyle = '#655c53'; g.fillRect(0, 0, 512, 512);
+  for (let y = 0, v = 0; y < 512; y += 32, v++) {
+    for (let x = v % 2 ? -30 : 0; x < 512;) {
+      const w = rnd(36, 78), l = rnd(48, 68);
+      g.fillStyle = `hsl(${rnd(24, 38)} ${rnd(8, 18)}% ${l}%)`;
+      g.beginPath(); g.roundRect(x + 2, y + 2, w - 4, 28, 7); g.fill();
+      x += w;
+    }
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.anisotropy = 4;
+  return t;
+}
+const tekstura = kamen();
+/* štirikotna prisekana piramida; a = širina spodaj, b = širina zgoraj */
+function piramida(a, b, h) {
+  const g = new THREE.CylinderGeometry(b / Math.SQRT2, a / Math.SQRT2, h, 4, 1).toNonIndexed();
+  g.rotateY(Math.PI / 4);
+  const uv = g.attributes.uv;
+  for (let i = 0; i < 24; i++) uv.setXY(i, uv.getX(i) * 4 * a, uv.getY(i) * h);
+  g.computeVertexNormals();
+  return g;
+}
+const plavz = new THREE.Group();
+plavz.position.set(0, TLA, 0.15);
+krogla.add(plavz);
+const mKamen = new THREE.MeshStandardMaterial({ map: tekstura, roughness: 0.95 });
+mesh(piramida(1.42, 0.92, 1.5), mKamen, plavz, 0, 0.75);
+mesh(piramida(1.04, 1.04, 0.09), mKamen, plavz, 0, 1.54);
+mesh(piramida(1.0, 0.96, 0.05), M.sneg, plavz, 0, 1.61);
+mesh(piramida(0.6, 0.48, 1.0), mKamen, plavz, 0, 2.1);
+mesh(piramida(0.58, 0.58, 0.08), mKamen, plavz, 0, 2.62);
+mesh(piramida(0.36, 0.36, 0.02), M.temno, plavz, 0, 2.665);
+
+function obok(w, h) {
+  const s = new THREE.Shape();
+  s.moveTo(-w, 0); s.lineTo(-w, h); s.absarc(0, h, w, Math.PI, 0, true); s.lineTo(w, 0);
+  return new THREE.ShapeGeometry(s, 20);
+}
+const zar = new THREE.MeshBasicMaterial({ color: 0x1a0d08, toneMapped: false });
+const zar2 = new THREE.MeshBasicMaterial({ color: 0x1a0d08, toneMapped: false });
+for (const kot of [0, Math.PI / 2, -Math.PI / 2]) {
+  const g = new THREE.Group(); g.rotation.y = kot; plavz.add(g);
+  const f = new THREE.Group(); f.position.z = 0.71; f.rotation.x = -Math.atan(0.25 / 1.5); g.add(f);
+  mesh(obok(0.36, 0.4), mat(0xa79a89), f, 0, 0, 0.012);
+  mesh(obok(0.28, 0.38), zar, f, 0, 0, 0.02).castShadow = false;
+  mesh(obok(0.15, 0.2), zar2, f, 0, 0, 0.026).castShadow = false;
+}
+const ogenjLuc = new THREE.PointLight(0xff7a2a, 0, 6, 1.6);
+ogenjLuc.position.set(0, 0.45, 1.15);
+plavz.add(ogenjLuc);
+
+/* ---------- hiše, cerkev, smreke ---------- */
+function dvokapnica(w, h, d) {
+  const s = new THREE.Shape([new THREE.Vector2(-w / 2, 0), new THREE.Vector2(w / 2, 0), new THREE.Vector2(0, h)]);
+  return new THREE.ExtrudeGeometry(s, { depth: d, bevelEnabled: false }).translate(0, 0, -d / 2);
+}
+function hisa(x, z, w, h, d, kot, barva) {
+  const g = new THREE.Group();
+  g.position.set(x, visina(x, z) - 0.03, z); g.rotation.y = kot; krogla.add(g);
+  mesh(new THREE.BoxGeometry(w, h, d), mat(barva), g, 0, h / 2);
+  mesh(dvokapnica(w + 0.02, w * 0.62, d), mat(barva), g, 0, h);
+  // strešini s snegom
+  const L = Math.hypot(w / 2, w * 0.62) + 0.09, nagib = Math.atan2(w * 0.62, w / 2);
+  for (const s of [-1, 1]) {
+    const st = new THREE.Group();
+    st.position.set(s * w * 0.27, h + w * 0.31, 0); st.rotation.z = -s * nagib; g.add(st);
+    mesh(new THREE.BoxGeometry(L, 0.03, d + 0.12), M.streha, st);
+    mesh(new THREE.BoxGeometry(L * 0.94, 0.035, d + 0.08), M.sneg, st, 0, 0.03);
+  }
+  mesh(new THREE.BoxGeometry(0.07, 0.24, 0.07), M.streha, g, w * 0.2, h + w * 0.55, -d * 0.2);
+  const o = new THREE.PlaneGeometry(0.075, 0.1);
+  for (let y = 0.17; y < h - 0.03; y += 0.21) {
+    for (const s of [-0.28, 0, 0.28]) {
+      mesh(o, M.okno, g, s * w, y, d / 2 + 0.004).castShadow = false;
+      for (const k of [-1, 1]) {
+        const b = mesh(o, M.okno, g, k * (w / 2 + 0.004), y, s * d); b.rotation.y = k * Math.PI / 2; b.castShadow = false;
+      }
+    }
+  }
+}
+hisa(-1.5, 0.35, 0.62, 0.55, 0.78, 0.5, 0xeadfc8);
+hisa(-1.15, -0.72, 0.55, 0.5, 0.65, 0.15, 0xd8b98f);
+hisa(1.42, 0.25, 0.66, 0.6, 0.8, -0.5, 0xf0e9da);
+hisa(0.98, -0.85, 0.5, 0.5, 0.6, -0.1, 0xcfa58a);
+
+{ // cerkev na pobočju
+  const x = -0.05, z = -1.45, g = new THREE.Group();
+  g.position.set(x - 0.95, visina(x - 0.95, z) - 0.12, z); krogla.add(g);
+  mesh(new THREE.BoxGeometry(0.34, 0.42, 0.6), M.zid, g, 0.28, 0.2, -0.05);
+  mesh(dvokapnica(0.4, 0.26, 0.64), M.sneg, g, 0.28, 0.41, -0.05);
+  mesh(new THREE.BoxGeometry(0.24, 0.95, 0.24), M.zid, g, 0, 0.47, 0.1);
+  mesh(piramida(0.3, 0.02, 0.6), M.streha, g, 0, 1.24, 0.1);
+  mesh(new THREE.PlaneGeometry(0.08, 0.14), M.okno, g, 0, 0.76, 0.224);
+  mesh(new THREE.SphereGeometry(0.03, 10, 8), M.medenina, g, 0, 1.56, 0.1);
+}
+
+{ // gozd (instancirano)
+  const mesta = [];
+  const zasedeno = [[0, 0.15, 1.15], [-1.5, 0.35, 0.7], [-1.15, -0.72, 0.6], [1.42, 0.25, 0.75], [0.98, -0.85, 0.55], [-0.85, -1.45, 0.5], [0.95, 1.0, 0.5]];
+  for (let i = 0; i < 4000 && mesta.length < 95; i++) {
+    const x = rnd(-2.6, 2.6), z = rnd(-2.6, 1.2), v = rnd(0.32, 0.62), y = visina(x, z);
+    if (Math.hypot(x, y + v, z) > 2.75 || Math.hypot(x, y, z) > 2.75) continue;
+    if (zasedeno.some(([a, b, r]) => Math.hypot(x - a, z - b) < r)) continue;
+    if (mesta.some(m => Math.hypot(x - m[0], z - m[2]) < 0.19)) continue;
+    if (z > -0.7 && Math.random() < 0.8) continue;
+    mesta.push([x, y, z, v]);
+  }
+  const m4 = new THREE.Matrix4();
+  for (const [r, h, dy, m] of [[0.3, 0.55, 0.32, M.smreka], [0.235, 0.45, 0.58, M.smreka], [0.15, 0.34, 0.83, M.smreka], [0.165, 0.2, 0.71, M.sneg], [0.09, 0.2, 0.92, M.sneg]]) {
+    const im = new THREE.InstancedMesh(new THREE.ConeGeometry(r, h, 9), m, mesta.length);
+    mesta.forEach(([x, y, z, v], i) => im.setMatrixAt(i, m4.makeScale(v, v, v).setPosition(x, y + dy * v, z)));
+    im.castShadow = im.receiveShadow = true;
+    krogla.add(im);
+  }
+}
+
+/* božično drevo na trgu */
+const lucke = [];
+{
+  const g = new THREE.Group(); g.position.set(0.98, TLA, 1.0); krogla.add(g);
+  mesh(new THREE.CylinderGeometry(0.04, 0.05, 0.15, 8), M.les, g, 0, 0.07);
+  for (const [r, h, y] of [[0.3, 0.42, 0.32], [0.23, 0.38, 0.53], [0.15, 0.32, 0.74]])
+    mesh(new THREE.ConeGeometry(r, h, 14), M.smreka, g, 0, y);
+  const barve = [0xffd27a, 0xff5a43, 0xfff2cf];
+  for (let i = 0; i < 26; i++) {
+    const t = i / 26, a = t * Math.PI * 9, r = 0.27 * (1 - t) + 0.02;
+    const m = new THREE.MeshBasicMaterial({ color: barve[i % 3] });
+    mesh(new THREE.SphereGeometry(0.019, 8, 6), m, g, Math.cos(a) * r, 0.18 + t * 0.68, Math.sin(a) * r).castShadow = false;
+    lucke.push([m, new THREE.Color(barve[i % 3]), i]);
+  }
+  mesh(new THREE.OctahedronGeometry(0.06), new THREE.MeshBasicMaterial({ color: 0xffdf85 }), g, 0, 0.95);
+}
+
+/* ---------- podstavek ---------- */
+{
+  const p = [[0, -3.3], [2.45, -3.3], [2.5, -3.2], [2.42, -3.05], [2.25, -2.95], [2.1, -2.4], [2.16, -2.3], [2.1, -2.2], [1.98, -2.18]].map(a => new THREE.Vector2(...a));
+  mesh(new THREE.LatheGeometry(p, 80), mat(0x6e4425, { roughness: 0.5 }), krogla);
+  const obroc = mesh(new THREE.TorusGeometry(2.06, 0.055, 12, 90), M.medenina, krogla, 0, -2.18);
+  obroc.rotation.x = Math.PI / 2;
+  // napisna ploščica, ukrivljena po podstavku
+  const c = document.createElement('canvas'); c.width = 1024; c.height = 200;
+  const ploscica = new THREE.CanvasTexture(c);
+  ploscica.colorSpace = THREE.SRGBColorSpace; ploscica.anisotropy = 8;
+  const narisi = () => {
+    const g = c.getContext('2d');
+    g.fillStyle = '#d6a54c'; g.fillRect(0, 0, 1024, 200);
+    g.strokeStyle = '#7a5418'; g.lineWidth = 5; g.strokeRect(14, 14, 996, 172);
+    g.fillStyle = '#3a2508'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.font = '500 116px "Grenze Gotisch", Georgia, serif';
+    g.fillText('Železniki, Plavž', 512, 104);
+    ploscica.needsUpdate = true;
+  };
+  narisi();
+  document.fonts.load('500 116px "Grenze Gotisch"', 'Žž').then(narisi).catch(() => {});
+  mesh(new THREE.CylinderGeometry(2.135, 2.235, 0.4, 40, 1, true, -0.46, 0.92),
+    new THREE.MeshStandardMaterial({ map: ploscica, roughness: 0.45, metalness: 0.2 }), krogla, 0, -2.68);
+}
+/* senca pod podstavkom */
+{
+  const c = document.createElement('canvas'); c.width = c.height = 128;
+  const g = c.getContext('2d'), gr = g.createRadialGradient(64, 64, 30, 64, 64, 64);
+  gr.addColorStop(0, 'rgba(0,0,0,.7)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
+  g.fillStyle = gr; g.fillRect(0, 0, 128, 128);
+  const s = new THREE.Mesh(new THREE.PlaneGeometry(8, 8), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false }));
+  s.rotation.x = -Math.PI / 2; s.position.y = -3.32; scene.add(s);
+}
+
+/* ---------- steklo ---------- */
+const steklo = new THREE.Mesh(new THREE.SphereGeometry(R, 72, 48), new THREE.ShaderMaterial({
+  transparent: true, depthWrite: false,
+  uniforms: { ogenj: { value: 0 } },
+  vertexShader: `varying vec3 n, v;
+    void main(){ vec4 p = modelViewMatrix * vec4(position,1.); n = normalize(normalMatrix*normal); v = normalize(-p.xyz); gl_Position = projectionMatrix*p; }`,
+  fragmentShader: `varying vec3 n, v; uniform float ogenj;
+    void main(){
+      vec3 N = normalize(n);
+      float f = pow(1. - max(dot(N, normalize(v)), 0.), 3.);
+      // odsev okna zgoraj levo
+      vec2 q = (N.xy - vec2(-.52, .56)) * mat2(.8,.6,-.6,.8);
+      vec2 d = smoothstep(vec2(.17,.10), vec2(.13,.07), abs(q));
+      float okno = d.x * d.y * smoothstep(.005,.016,abs(q.x)) * .38;
+      float lok = smoothstep(.06,0.,abs(length(N.xy-vec2(-.03,.03))-.9)) * smoothstep(.2,.9,dot(normalize(N.xy),vec2(.7,-.7))) * .3;
+      vec3 c = mix(vec3(.72,.86,1.), vec3(1.,.75,.5), ogenj*.4);
+      gl_FragColor = vec4(c, clamp(f*.75 + okno + lok + .025, 0., 1.));
+    }`,
+}));
+steklo.renderOrder = 10;
+krogla.add(steklo);
+
+/* ---------- sneg: drobne kosmiče spremljajo snežinke iz klekljane čipke ---------- */
+function cipka() {
+  const c = document.createElement('canvas'); c.width = c.height = 128;
+  const g = c.getContext('2d');
+  g.translate(64, 64); g.strokeStyle = '#fff'; g.lineWidth = 4.5; g.lineCap = 'round';
+  for (let i = 0; i < 6; i++) {
+    g.beginPath(); g.moveTo(0, 0); g.bezierCurveTo(-24, -26, -15, -50, 0, -55); g.bezierCurveTo(15, -50, 24, -26, 0, 0); g.stroke();
+    g.beginPath(); g.moveTo(0, -12); g.lineTo(0, -40); g.stroke();
+    g.rotate(Math.PI / 6);
+    g.beginPath(); g.arc(0, -43, 8, 0, 7); g.stroke();
+    g.rotate(Math.PI / 6);
+  }
+  const t = new THREE.CanvasTexture(c); t.anisotropy = 4; return t;
+}
+const N = innerWidth < 700 ? 1500 : 2300, CIPK = 110, STALNI = 200;  // STALNI vedno rahlo naletavajo
+const poz = new Float32Array(N * 3), hit = new Float32Array(N * 3), vel = new Float32Array(N), kot = new Float32Array(N);
+const lezi = new Uint8Array(N);
+for (let i = 0; i < N; i++) {
+  vel[i] = i < CIPK ? rnd(0.17, 0.29) : rnd(0.03, 0.065);
+  kot[i] = rnd(0, 6.28);
+  naTla(i);
+  if (i < STALNI) { poz[i * 3 + 1] = rnd(TLA, 2.4); lezi[i] = 0; vSteklo(i); }
+}
+function naTla(i) {
+  let x, z, y;
+  do { const a = rnd(0, 6.283), r = 2.55 * Math.sqrt(Math.random()); x = Math.cos(a) * r; z = Math.sin(a) * r; y = visina(x, z); }
+  while (Math.hypot(x, y, z) > 2.8);
+  poz.set([x, y + 0.01, z], i * 3); hit.fill(0, i * 3, i * 3 + 3); lezi[i] = 1;
+}
+function vSteklo(i) {
+  const j = i * 3, d = Math.hypot(poz[j], poz[j + 1], poz[j + 2]);
+  if (d <= 2.84) return;
+  const nx = poz[j] / d, ny = poz[j + 1] / d, nz = poz[j + 2] / d;
+  poz[j] = nx * 2.84; poz[j + 1] = ny * 2.84; poz[j + 2] = nz * 2.84;
+  const vn = hit[j] * nx + hit[j + 1] * ny + hit[j + 2] * nz;
+  if (vn > 0) { hit[j] -= 1.4 * vn * nx; hit[j + 1] -= 1.4 * vn * ny; hit[j + 2] -= 1.4 * vn * nz; }
+}
+const gSneg = new THREE.BufferGeometry();
+gSneg.setAttribute('position', new THREE.BufferAttribute(poz, 3).setUsage(THREE.DynamicDrawUsage));
+gSneg.setAttribute('vel', new THREE.BufferAttribute(vel, 1));
+gSneg.setAttribute('kot', new THREE.BufferAttribute(kot, 1));
+gSneg.boundingSphere = new THREE.Sphere(new THREE.Vector3(), R);
+const mSneg = new THREE.ShaderMaterial({
+  transparent: true, depthWrite: false,
+  uniforms: { t: { value: cipka() }, skala: { value: 1 }, cas: { value: 0 } },
+  vertexShader: `attribute float vel, kot; uniform float skala, cas; varying float k, c;
+    void main(){ vec4 p = modelViewMatrix*vec4(position,1.); gl_Position = projectionMatrix*p;
+      gl_PointSize = max(vel*skala/-p.z, 1.5); k = kot + cas*.5*sign(sin(kot*9.)); c = step(.1, vel); }`,
+  fragmentShader: `uniform sampler2D t; varying float k, c;
+    void main(){ vec2 q = gl_PointCoord-.5; float a;
+      if (c > .5) { float s = sin(k), o = cos(k); q = mat2(o,s,-s,o)*q; if (max(abs(q.x),abs(q.y))>.5) discard; a = texture2D(t, q+.5).a; }
+      else a = smoothstep(.5,.15,length(q))*.92;
+      if (a < .02) discard; gl_FragColor = vec4(1.,1.,1.,a); }`,
+});
+const sneg = new THREE.Points(gSneg, mSneg);
+sneg.renderOrder = 5; krogla.add(sneg);
+
+/* ---------- iskre iz dimnika ---------- */
+const NI = 90, iPoz = new Float32Array(NI * 3).fill(99), iZiv = new Float32Array(NI), iBar = new Float32Array(NI * 3);
+const gIskre = new THREE.BufferGeometry();
+gIskre.setAttribute('position', new THREE.BufferAttribute(iPoz, 3));
+gIskre.setAttribute('color', new THREE.BufferAttribute(iBar, 3));
+const iskre = new THREE.Points(gIskre, new THREE.PointsMaterial({ size: 0.05, vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
+iskre.frustumCulled = false; iskre.renderOrder = 6; krogla.add(iskre);
+
+/* ---------- stresanje ---------- */
+const el = document.getElementById('sporocilo'), gumb = document.getElementById('potresi');
+let stStresanj = 0, vihar = 0, cakamo = false, ogenj = 0, ciljOgenj = 0, zadnjiSunek = -9, cas = 0, cPrikaz = 0;
+
+function napisi(naslov, tekst) {
+  clearTimeout(cPrikaz);
+  el.classList.add('skrito');
+  cPrikaz = setTimeout(() => {
+    el.querySelector('h1').textContent = naslov;
+    el.querySelector('p').textContent = tekst;
+    el.classList.remove('skrito');
+  }, 600);
+}
+function sunek(moc) {           // moc 0–1
+  vihar = Math.min(1, vihar + moc);
+  for (let i = 0; i < N; i++) {
+    if (Math.random() > moc * 1.3) continue;
+    const j = i * 3;
+    hit[j] += rnd(-2.6, 2.6) * moc; hit[j + 1] += rnd(1.5, 6.5) * moc; hit[j + 2] += rnd(-2.6, 2.6) * moc;
+    lezi[i] = 0;
+  }
+  zadnjiSunek = cas;
+  if (!cakamo && vihar > 0.35) {
+    cakamo = true; ciljOgenj = 0;
+    clearTimeout(cPrikaz);
+    el.classList.add('skrito');
+  }
+}
+
+const odmik = new THREE.Vector2(), hitrost = new THREE.Vector2(), cilj = new THREE.Vector2();
+let vrt = -0.25, vrtHit = 0, drzi = null, obrni = false;
+platno.addEventListener('pointerdown', e => {
+  if (drzi) return;
+  obrni = false;
+  drzi = { id: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now() };
+  platno.setPointerCapture(e.pointerId);
+});
+platno.addEventListener('pointermove', e => {
+  if (!drzi || e.pointerId !== drzi.id) return;
+  const t = performance.now(), dx = e.clientX - drzi.x, dy = e.clientY - drzi.y;
+  const m = Math.min(innerWidth, innerHeight), v = Math.hypot(dx, dy) / m / Math.max(t - drzi.t, 8) * 1000;
+  Object.assign(drzi, { x: e.clientX, y: e.clientY, t });
+  vrt += dx / m * 2.4; vrtHit = clamp(dx / m * 60, -2.5, 2.5);
+  cilj.x = clamp(cilj.x + dx / m * 2.2, -0.7, 0.7);
+  cilj.y = clamp(cilj.y - dy / m * 2.2, -0.15, 0.7);
+  if (v > 1.6) sunek(clamp(v * 0.03, 0, 0.2));   // počasen poteg vrti, hiter strese
+});
+const spusti = e => { if (drzi && e.pointerId === drzi.id) { drzi = null; cilj.set(0, 0); } };
+platno.addEventListener('pointerup', spusti);
+platno.addEventListener('pointercancel', spusti);
+
+let gibanje = false;
+function poslusajTelefon() {
+  if (gibanje) return;
+  gibanje = true;
+  addEventListener('devicemotion', e => {
+    const a = e.acceleration;
+    if (!a || a.x === null) return;
+    const g = Math.hypot(a.x, a.y, a.z);
+    if (g > 11 && cas - zadnjiSunek > 0.09) { sunek(0.22); hitrost.x += clamp(a.x * 0.12, -3, 3); }
+  });
+}
+const DM = window.DeviceMotionEvent;
+if (DM && !DM.requestPermission) poslusajTelefon();
+gumb.addEventListener('click', () => {
+  if (DM?.requestPermission && !gibanje) DM.requestPermission().then(r => r === 'granted' && poslusajTelefon()).catch(() => {});
+  sunek(0.9);
+  if (!mirno) { hitrost.x += (Math.random() < 0.5 ? -1 : 1) * 7; hitrost.y += 3; }
+});
+
+/* ---------- zanka ---------- */
+function velikost() {
+  const w = innerWidth, h = innerHeight, pokoncno = w <= h;
+  camera.aspect = w / h;
+  const tan = Math.tan(camera.fov * Math.PI / 360);
+  const d = pokoncno ? Math.max(3.35 / (tan * camera.aspect), 5.4 / tan) : Math.max(3.95 / tan, 6.4 / (tan * camera.aspect));
+  camera.position.set(0, 1.9 * d / 15, d);
+  camera.lookAt(0, -0.15, 0);
+  camera.setViewOffset(w, h, pokoncno ? 0 : -w * 0.2, 0, w, h);
+  document.documentElement.style.setProperty('--sx', pokoncno ? '50%' : '70%');
+  renderer.setSize(w, h, false);
+  mSneg.uniforms.skala.value = h * renderer.getPixelRatio() / (2 * tan);
+}
+addEventListener('resize', velikost); velikost();
+
+const cHladno = new THREE.Color(0x1a0d08), cZar = new THREE.Color(0xf2550f), cJedro = new THREE.Color(0xffb638);
+
+function korak(dt) {
+  cas += dt;
+  // vzmet: krogla se po stresanju vrne na sredino
+  hitrost.x += ((cilj.x - odmik.x) * 130 - hitrost.x * 9) * dt;
+  hitrost.y += ((cilj.y - odmik.y) * 130 - hitrost.y * 9) * dt;
+  odmik.addScaledVector(hitrost, dt);
+  odmik.y = Math.max(odmik.y, -0.02);
+  if (!drzi) { vrtHit *= Math.exp(-2.5 * dt); vrt += (vrtHit + (mirno ? 0 : Math.sin(cas * 0.3) * 0.045)) * dt; }
+  if (ciljOgenj && obrni && !drzi) {               // ob prižigu se plavž obrne proti gledalcu
+    const d = Math.round(vrt / (2 * Math.PI)) * 2 * Math.PI - 0.12 - vrt;
+    vrt += d * (1 - Math.exp(-1.6 * dt));
+    if (Math.abs(d) < 0.02) obrni = false;
+  }
+  krogla.position.set(odmik.x, odmik.y, 0);
+  krogla.rotation.set(0, vrt, -odmik.x * 0.28);
+
+  // sneg
+  vihar *= Math.exp(-0.75 * dt);
+  let vZraku = 0;
+  const upor = Math.exp(-1.5 * dt);
+  for (let i = 0; i < N; i++) {
+    if (lezi[i]) continue;
+    const j = i * 3, x = poz[j], y = poz[j + 1], z = poz[j + 2], w = vihar * 5;
+    hit[j]     = hit[j] * upor     + (-z * w * 0.6 + Math.sin(y * 2.3 + cas * 1.3 + i) * (0.25 + w)) * dt;
+    hit[j + 2] = hit[j + 2] * upor + ( x * w * 0.6 + Math.cos(y * 1.9 + cas * 1.1 + i) * (0.25 + w)) * dt;
+    hit[j + 1] = hit[j + 1] * upor + (-(0.75 + (i % 7) * 0.05) + Math.sin(x * 2 + z * 2 + cas * 2 + i) * w * 0.8) * dt;
+    poz[j] += hit[j] * dt; poz[j + 1] += hit[j + 1] * dt; poz[j + 2] += hit[j + 2] * dt;
+    vSteklo(i);
+    if (poz[j + 1] <= visina(poz[j], poz[j + 2]) + 0.01) {
+      if (i < STALNI && vihar < 0.05) {           // stalni kosmiči začnejo znova pri vrhu
+        hit.fill(0, j, j + 3); poz[j + 1] = visina(poz[j], poz[j + 2]) + 0.01;
+        if (Math.random() < dt * 0.3) {             // naključen premor, da ne padajo v gruči
+          const a = rnd(0, 6.283), r = 1.9 * Math.sqrt(Math.random());
+          poz.set([Math.cos(a) * r, rnd(1.5, 2.1), Math.sin(a) * r], j);
+        }
+      } else if (i >= STALNI) naTla(i);
+      else { poz[j + 1] = visina(poz[j], poz[j + 2]) + 0.02; hit[j + 1] = Math.abs(hit[j + 1]) * 0.4; }
+    } else if (i >= STALNI) vZraku++;
+  }
+  gSneg.attributes.position.needsUpdate = true;
+  mSneg.uniforms.cas.value = cas;
+
+  // ko se sneg poleže, plavž zagori
+  if (cakamo && vZraku < (N - STALNI) * 0.12 && cas - zadnjiSunek > 2) {
+    cakamo = false; ciljOgenj = 1; obrni = true;
+    napisi(...VOSCILA[stStresanj++ % VOSCILA.length]);
+  }
+  ogenj += (ciljOgenj - ogenj) * (1 - Math.exp(-(ciljOgenj ? 1.1 : 3) * dt));
+  const utrip = mirno ? 1 : 0.86 + 0.09 * Math.sin(cas * 11) + 0.07 * Math.sin(cas * 17.3);
+  zar.color.lerpColors(cHladno, cZar, ogenj * utrip);
+  zar2.color.lerpColors(cHladno, cJedro, ogenj * utrip);
+  ogenjLuc.intensity = 7.5 * ogenj * utrip;
+  steklo.material.uniforms.ogenj.value = ogenj;
+  document.documentElement.style.setProperty('--ogenj', ogenj.toFixed(3));
+
+  for (let i = 0; i < NI; i++) {
+    const j = i * 3;
+    if (iZiv[i] <= 0) {
+      if (Math.random() < ogenj * dt * 0.9) { iZiv[i] = rnd(0.7, 1.4); iPoz.set([rnd(-0.12, 0.12), TLA + 2.68, 0.15 + rnd(-0.12, 0.12)], j); }
+      else { iPoz[j + 1] = 99; continue; }
+    }
+    iZiv[i] -= dt;
+    iPoz[j] += Math.sin(cas * 3 + i) * 0.3 * dt; iPoz[j + 1] += 0.85 * dt; iPoz[j + 2] += Math.cos(cas * 2.6 + i * 2) * 0.3 * dt;
+    const s = clamp(iZiv[i] * 1.6, 0, 1);
+    iBar.set([s, s * 0.5, s * 0.14], j);
+  }
+  gIskre.attributes.position.needsUpdate = gIskre.attributes.color.needsUpdate = true;
+
+  if (!mirno) for (const [m, b, i] of lucke) m.color.copy(b).multiplyScalar(0.65 + 0.35 * Math.sin(cas * 2.4 + i * 1.9));
+}
+
+el.querySelector('h1').textContent = 'Plavž je že dolgo ugasnjen.';
+el.querySelector('p').textContent = 'V Železnikih je zadnjič gorel okoli leta 1902. Potresi kroglo in ga za božič spet prižgi.';
+gumb.hidden = false;
+
+let prej = performance.now();
+renderer.setAnimationLoop(t => {
+  const dt = clamp((t - prej) / 1000, 0, 0.1); prej = t;
+  for (let ost = dt; ost > 0; ost -= 1 / 60) korak(Math.min(ost, 1 / 60));
+  renderer.render(scene, camera);
+});
+</script>
 </body>
 </html>
