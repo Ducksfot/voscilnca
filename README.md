@@ -1,2 +1,0 @@
-# voscilnca
-voscilnca za rps
