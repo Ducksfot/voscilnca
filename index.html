@@ -42,24 +42,37 @@
   button:disabled { opacity: .6; cursor: default; }
   .drugi { background: #0d1b2eb0; color: #f6dcae; }
   .drugi:hover { background: #3a2c1c; }
-  #igra {
+  .igra {
     width: 100vw; height: 100dvh; max-width: none; max-height: none; border: 0; padding: 1rem clamp(1rem, 4vw, 3rem) 1.5rem;
     background: #0d1b2ef2; color: inherit;
   }
-  #igra[open] { display: flex; flex-direction: column; gap: 1rem; }
-  #igra header { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
-  #stevec, #ura { font: 500 clamp(1.7rem, 5vw, 2.6rem)/1 "Grenze Gotisch", Georgia, serif; white-space: nowrap; }
+  .igra[open] { display: flex; flex-direction: column; gap: 1rem; }
+  .igra header { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+  .mera { font: 500 clamp(1.7rem, 5vw, 2.6rem)/1 "Grenze Gotisch", Georgia, serif; white-space: nowrap; }
   #ura { font-family: "Alegreya Sans", sans-serif; font-variant-numeric: tabular-nums; }
   #ura.malo { color: #ff9a6b; }
-  #igra header button { font-size: 1rem; padding: .55em .9em; }
+  .igra header button { font-size: 1rem; padding: .55em .9em; }
   .blazina { position: relative; flex: 1; min-height: 0; }
   .blazina > canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; user-select: none; outline: 0; }
-  #okence {
+  .okence {
     position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(30rem, 100%); max-height: 100%; overflow: auto;
     padding: 1.8rem; text-align: center; background: #0d1b2e; border: 2px solid #c9973f; border-radius: 6px;
   }
   h2 { font: 500 clamp(2.2rem, 7vw, 3.2rem)/1 "Grenze Gotisch", Georgia, serif; }
-  #okence p { margin: .9rem 0 1.3rem; font-size: 1.15rem; }
+  .okence p { margin: .9rem 0 1.3rem; font-size: 1.15rem; }
+  #kovacnica { padding: 0; background: #120806; }
+  #kovacnica > canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; outline: 0; cursor: pointer; }
+  #kovacnica header { position: relative; padding: 1rem clamp(1rem, 4vw, 3rem); }
+  #kovacnica header > span:last-child { display: flex; gap: .5rem; }
+  #kovacnica .okence { background: #1b0d08f2; }
+  #kovacnica .drugi { background: #1b0d08; }
+  #kTocke { color: #ffd98a; }
+  #oznaka {
+    position: fixed; left: 0; top: 0; padding: .35em .8em; border-radius: 4px; background: #1b0d08; color: #ffd98a;
+    font-size: 1.1rem; white-space: nowrap; pointer-events: none; opacity: 0; transition: opacity .15s;
+  }
+  #oznaka.vidna { opacity: 1; }
+  #vstopi:not(:focus-visible) { position: absolute; width: 1px; height: 1px; padding: 0; border: 0; overflow: hidden; clip-path: inset(50%); }
   #galerija { display: flex; flex-wrap: wrap; justify-content: center; gap: .3rem; margin-bottom: 1.3rem; }
   #galerija:empty { display: none; }
   #galerija canvas { width: 62px; height: 62px; }
@@ -91,14 +104,26 @@
     <button id="potresi" type="button">Potresi kroglo</button>
     <button id="kladivo" class="drugi" type="button">Vzemi kladivo</button>
     <button id="cipke" class="drugi" type="button" hidden>Klekljaj čipke</button>
+    <button id="vstopi" class="drugi" type="button">Vstopi v plavž</button>
   </div>
 </main>
+<div id="oznaka" aria-hidden="true">Vstopi v plavž</div>
 
-<dialog id="igra" aria-labelledby="igraNaslov">
-  <header><span id="stevec">0 čipk</span><span id="ura">1:00</span><button id="zapri" class="drugi" type="button">Nazaj h krogli</button></header>
+<dialog id="kovacnica" class="igra" aria-labelledby="kNaslov">
+  <canvas tabindex="0" aria-label="Kovačnica: udari s preslednico"></canvas>
+  <header><span id="kTocke" class="mera">0</span><span><button id="kZvok" class="drugi" type="button">Izklopi zvok</button> <button id="kZapri" class="drugi" type="button">Nazaj</button></span></header>
+  <div id="kOkence" class="okence">
+    <h2 id="kNaslov">Kuj železo</h2>
+    <p id="kTekst"></p>
+    <button id="kZacni" type="button">Začni kovati</button>
+  </div>
+</dialog>
+
+<dialog id="igra" class="igra" aria-labelledby="igraNaslov">
+  <header><span id="stevec" class="mera">0 čipk</span><span id="ura" class="mera">1:00</span><button id="zapri" class="drugi" type="button">Nazaj h krogli</button></header>
   <div class="blazina">
     <canvas tabindex="0" aria-label="Klekljarska blazina z bucikami"></canvas>
-    <div id="okence">
+    <div id="okence" class="okence">
       <h2 id="igraNaslov">Klekljaj čipke</h2>
       <p id="igraTekst"></p>
       <div id="galerija"></div>
@@ -255,7 +280,7 @@ krogla.add(plavz);
 const mKamen = new THREE.MeshStandardMaterial({ map: tKamen, bumpMap: tKamen, bumpScale: 1.5, roughness: 0.95 });
 const mOmet = new THREE.MeshStandardMaterial({ map: tOmet, roughness: 1 });
 const mZelezo = mat(0x43302a, { roughness: 0.7 });
-const mOpeka = [mat(0xb8705a), mat(0xa75f4c), mat(0xc58a72)];
+const mOpeka = [0xb8705a, 0xa75f4c, 0xc58a72].map(b => mat(b, { emissive: 0xff5a14, emissiveIntensity: 0 }));
 
 const PROFIL = [[0, 0.61], [0.82, 0.58], [2.0, 0.325], [2.98, 0.31]];   // [višina, polovična širina]
 const pol = y => {
@@ -343,6 +368,10 @@ for (let s = 0; s < 4; s++) {
   const p = new THREE.Group(); p.position.set(0.235, 0, 0.8); p.rotation.y = Math.PI / 2; g.add(p);
   luknja(obok(0.085, 0.12), M.temno, p, 0, 0, 0.012);
 }
+const uhod = new THREE.Mesh(new THREE.PlaneGeometry(0.86, 0.62));   // nevidna ploskev za klik
+uhod.position.set(0, 0.3, 0.66); uhod.visible = false; plavz.add(uhod);
+const uhodLuc = new THREE.PointLight(0xff8a35, 0, 3, 1.6);
+uhodLuc.position.set(0, 0.35, 1.0); plavz.add(uhodLuc);
 const ogenjLuc = new THREE.PointLight(0xff7a2a, 0, 6, 1.6);
 ogenjLuc.position.set(0, 0.4, 1.15);
 plavz.add(ogenjLuc);
@@ -969,7 +998,7 @@ function zaslon(naslov, tekst, gumbZacni) {
 }
 function odpriIgro() {
   tece = false; izdelane = []; vzorec = []; nit = null;
-  $('galerija').replaceChildren(); $('ura').textContent = '1:00'; $('ura').className = ''; $('stevec').textContent = '0 čipk';
+  $('galerija').replaceChildren(); $('ura').textContent = '1:00'; $('ura').className = 'mera'; $('stevec').textContent = '0 čipk';
   igra.showModal(); velikostIgre(); iPrej = performance.now();
   zaslon('Klekljaj čipke', 'Vleci nit do bucike, ki sveti. Ko povežeš vse, je čipka narejena. Imaš eno minuto. Na tipkovnici pritiskaj črke, ki se pokažejo na bucikah.', 'Začni');
 }
@@ -999,7 +1028,7 @@ function korakIgre(t) {
     preostalo -= dt;
     const s = Math.max(0, Math.ceil(preostalo));
     $('ura').textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
-    $('ura').className = s <= 10 ? 'malo' : '';
+    $('ura').className = s <= 10 ? 'mera malo' : 'mera';
     rast = Math.min(1, rast + dt / 0.14);
     if (slavje > 0 && (slavje -= dt) <= 0) novVzorec();
     if (preostalo <= 0) konecIgre();
@@ -1014,6 +1043,280 @@ igra.addEventListener('close', () => {
   if (izdelane.length && !cakamo) napisi('Tvoje čipke snežijo!', razbita ? 'Popravi kroglo in poglej, kako padajo.' : 'Potresi kroglo in poglej, kako padajo.');
 });
 addEventListener('resize', () => { if (igra.open) velikostIgre(); });
+
+/* ---------- uhod v plavž: zasveti pod miško, klik odpre kovačnico ---------- */
+const kov = document.getElementById('kovacnica'), oznaka = $('oznaka');
+let nadUhodom = false, uhodSij = 0;
+const tockaUhoda = new THREE.Vector3();
+function jeUhod(e) {
+  zarek.setFromCamera(new THREE.Vector2(e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2), camera);
+  return zarek.intersectObject(uhod).length > 0;
+}
+platno.addEventListener('pointermove', e => {
+  nadUhodom = !vRoki && !drzi && e.pointerType !== 'touch' && jeUhod(e);
+  if (!vRoki) platno.style.cursor = nadUhodom ? 'pointer' : '';
+});
+platno.addEventListener('pointerleave', () => { nadUhodom = false; });
+let pritisk = null;                 // klik je pritisk brez vlečenja
+platno.addEventListener('pointerdown', e => { pritisk = !vRoki && jeUhod(e) ? { x: e.clientX, y: e.clientY, t: e.timeStamp } : null; });
+platno.addEventListener('pointerup', e => {
+  if (pritisk && Math.hypot(e.clientX - pritisk.x, e.clientY - pritisk.y) < 10 && e.timeStamp - pritisk.t < 600) odpriKovacnico();
+  pritisk = null;
+});
+function korakUhoda(dt) {
+  const fokus = document.activeElement === $('vstopi');
+  uhodSij += ((nadUhodom || fokus ? 1 : 0) - uhodSij) * (1 - Math.exp(-12 * dt));
+  const tli = mirno ? 0.16 : 0.16 + 0.1 * Math.sin(cas * 2.6);     // rahlo tli, da vabi h kliku
+  for (const m of mOpeka) m.emissiveIntensity = uhodSij * 0.75;
+  uhodLuc.intensity = uhodSij * 7;
+  oznaka.classList.toggle('vidna', nadUhodom || fokus);
+  if (nadUhodom || fokus) {
+    uhod.getWorldPosition(tockaUhoda).project(camera);
+    oznaka.style.translate = `calc(${(tockaUhoda.x + 1) / 2 * innerWidth}px - 50%) ${(1 - tockaUhoda.y) / 2 * innerHeight + 34}px`;
+  }
+  return Math.max(uhodSij, tli);
+}
+
+/* ---------- igra: kovačnica ---------- */
+const kp = kov.querySelector('canvas'), kg = kp.getContext('2d');
+const K = { tece: false, cas: 0, vroc: 100, tocke: 0, niz: 0, najNiz: 0, zeblji: 0, kosi: [], iskre: [], napisi: [], valovi: [], doKosa: 0, udar: 9, tres: 0, blisk: 0, prej: 0, rekord: 0, zvok: true };
+try { K.rekord = +localStorage.getItem('kovacnica-rekord') || 0; K.zvok = localStorage.getItem('kovacnica-zvok') !== 'ne'; } catch {}
+let kW = 0, kH = 0, kS = 0, kX = 0, kY = 0;    // kS = merska enota, (kX, kY) = udarno mesto
+const sklonZ = n => n % 100 === 1 ? 'žebelj' : n % 100 === 2 ? 'žeblja' : [3, 4].includes(n % 100) ? 'žeblji' : 'žebljev';
+
+function sij(barva) {
+  const c = document.createElement('canvas'); c.width = c.height = 128;
+  const g = c.getContext('2d'), r = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+  r.addColorStop(0, `rgba(${barva},1)`); r.addColorStop(0.25, `rgba(${barva},.45)`); r.addColorStop(1, `rgba(${barva},0)`);
+  g.fillStyle = r; g.fillRect(0, 0, 128, 128); return c;
+}
+const S_ORANZNA = sij('255,110,20'), S_BELA = sij('255,214,140'), S_RDECA = sij('200,40,10');
+const zari = (s, x, y, r, a = 1) => { kg.globalAlpha = clamp(a, 0, 1); kg.drawImage(s, x - r, y - r, r * 2, r * 2); };
+
+function velikostKovacnice() {
+  const b = kp.getBoundingClientRect(), d = Math.min(devicePixelRatio, 2);
+  kW = b.width; kH = b.height; kp.width = kW * d; kp.height = kH * d; kg.setTransform(d, 0, 0, d, 0, 0);
+  kS = Math.min(kW, 950, kH * 1.25); kX = kW * 0.56; kY = kH * 0.62;
+}
+
+/* zvok: kovinski udarec, ki se z nizom viša */
+let zvok = null;
+function cin(f, moc, dolgo = 0.35) {
+  if (!K.zvok || !zvok) return;
+  const t = zvok.currentTime;
+  for (const [k, a] of [[1, 1], [2.76, 0.5], [5.4, 0.25]]) {
+    const o = zvok.createOscillator(), g = zvok.createGain();
+    o.type = 'triangle'; o.frequency.value = f * k;
+    g.gain.setValueAtTime(moc * a * 0.16, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dolgo / k ** 0.4);
+    o.connect(g).connect(zvok.destination); o.start(t); o.stop(t + dolgo);
+  }
+}
+
+function iskri(x, y, n, moc) {
+  for (let i = 0; i < n && K.iskre.length < 600; i++) {
+    const a = -Math.PI / 2 + rnd(-1.45, 1.45), v = rnd(0.2, 1.5) * moc * kS;
+    K.iskre.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, z: 1, h: rnd(1.1, 2.6) });
+  }
+}
+const napis = (t, barva, vel = 1) => K.napisi.push({ t, barva, vel, z: 1 });
+const mnozilnik = () => Math.min(8, 1 + Math.floor(K.niz / 5));
+const hitrostK = () => 0.7 + Math.min(K.cas / 70, 1) * 0.8;          // enot kS na sekundo
+
+function izgubi(koliko, tekst) {
+  K.vroc -= koliko; K.niz = 0; napis(tekst, '#9fc0ea', 0.8); cin(95, 0.8, 0.18);
+}
+function udariK() {
+  if (!K.tece || K.udar < 0.07) return;
+  K.udar = 0;
+  const y = kY - kS * 0.03;
+  let kos = null;
+  for (const k of K.kosi) if (!k.stanje && Math.abs(k.x) < (k.zlindra ? 0.06 : 0.09) && (!kos || Math.abs(k.x) < Math.abs(kos.x))) kos = k;
+  if (!kos) { izgubi(9, 'Mimo'); if (!mirno) K.tres = 0.3; return; }
+  if (kos.zlindra) { kos.stanje = 'razbit'; izgubi(20, 'Žlindra!'); if (!mirno) K.tres = 0.7; return; }
+  const popolno = Math.abs(kos.x) < 0.036;
+  K.niz++; K.najNiz = Math.max(K.najNiz, K.niz); K.zeblji++;
+  K.tocke += (popolno ? 20 : 10) * mnozilnik();
+  K.vroc = Math.min(100, K.vroc + (popolno ? 8 : 4.5));
+  Object.assign(kos, { stanje: 'zebelj', y: 0, vx: rnd(0.7, 1.1), vy: rnd(-1.5, -1.1), kot: 0, vk: rnd(6, 12) });
+  iskri(kX, y, (popolno ? 46 : 22) + Math.min(K.niz, 30), popolno ? 1.1 : 0.75);
+  K.valovi.push({ z: 1, m: popolno ? 1 : 0.6 });
+  if (!mirno) { K.tres = popolno ? 0.8 : 0.4; }
+  K.blisk = popolno ? 1 : 0.6;
+  cin(520 * 2 ** (Math.min(K.niz, 24) / 12), popolno ? 1 : 0.6);
+  if (K.niz % 5 === 0 && K.niz <= 35) napis(`×${mnozilnik()}`, '#fff0b0', 1.7);
+  else napis(popolno ? 'Popolno!' : 'Dobro', popolno ? '#ffd98a' : '#ff9a4a', popolno ? 1.1 : 0.8);
+}
+
+function korakKovacnice(t) {
+  const dt = Math.min((t - K.prej) / 1000, 0.05); K.prej = t;
+  K.udar += dt; K.tres *= Math.exp(-9 * dt); K.blisk *= Math.exp(-7 * dt);
+  if (K.tece) {
+    K.cas += dt;
+    const v = hitrostK(), takt = 0.74 - Math.min(K.cas / 70, 1) * 0.36;
+    if ((K.doKosa -= dt) <= 0) {
+      const zadnji = K.kosi.at(-1);
+      K.kosi.push({ x: -(kX + kS * 0.1) / kS, zlindra: K.zeblji > 6 && !zadnji?.zlindra && Math.random() < 0.2, oblika: Array.from({ length: 9 }, () => rnd(0.7, 1.1)) });
+      K.doKosa = takt * (K.cas > 14 && Math.random() < 0.28 ? 0.5 : Math.random() < 0.15 ? 1.5 : 1);
+    }
+    for (const k of K.kosi) {
+      if (!k.stanje) {
+        k.x += v * dt;
+        if (k.x > 0.1) { k.stanje = 'mimo'; k.y = 0; k.vx = v; k.vy = 0; k.kot = 0; k.vk = 3; if (!k.zlindra) izgubi(13, 'Ušel je'); }
+      }
+    }
+    K.vroc -= (4 + K.cas * 0.11) * dt;
+    $('kTocke').textContent = K.tocke;
+    if (K.vroc <= 0) konecKovacnice();
+  }
+  for (const k of K.kosi) if (k.stanje && k.stanje !== 'razbit') { k.x += k.vx * dt; k.vy += 3.4 * dt; k.y += k.vy * dt; k.kot += k.vk * dt; }
+  K.kosi = K.kosi.filter(k => k.stanje !== 'razbit' && !(k.y > 1.2) && k.x < 3);
+  for (const i of K.iskre) { i.z -= dt * i.h; i.vy += kS * 2.2 * dt; i.x += i.vx * dt; i.y += i.vy * dt; if (i.y > kY + kS * 0.2 && i.vy > 0) { i.vy *= -0.4; i.vx *= 0.6; } }
+  K.iskre = K.iskre.filter(i => i.z > 0);
+  if (!mirno && Math.random() < dt * (8 + K.niz)) K.iskre.push({ x: rnd(0, kW), y: kH, vx: rnd(-20, 20), vy: -rnd(1.3, 1.9) * Math.sqrt(kS * kH), z: 0.6, h: 0.35, rep: 0.008 });
+  for (const n of K.napisi) n.z -= dt * 1.7;
+  K.napisi = K.napisi.filter(n => n.z > 0).slice(-3);
+  for (const v of K.valovi) v.z -= dt * 3; K.valovi = K.valovi.filter(v => v.z > 0);
+  risiKovacnico(t);
+}
+
+function risiKovacnico(t) {
+  const g = kg, s = kS, zar = clamp(K.niz / 20, 0, 1), utrip = mirno ? 1 : 0.92 + 0.08 * Math.sin(t / 90);
+  g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
+  g.fillStyle = '#120806'; g.fillRect(0, 0, kW, kH);
+  g.save(); g.translate(rnd(-1, 1) * K.tres * s * 0.016, rnd(-1, 1) * K.tres * s * 0.016);
+
+  g.globalCompositeOperation = 'lighter';
+  zari(S_RDECA, 0, kY, s * (0.95 + zar * 0.5), 0.75 * utrip);
+  zari(S_ORANZNA, kX, kY, s * (0.45 + zar * 0.55), 0.16 + zar * 0.32 + K.blisk * 0.22);
+  g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
+
+  // žrelo plavža na levi
+  g.save(); g.translate(0, kY + s * 0.06); const r = Math.min(s * 0.24, kW * 0.17);
+  for (let i = 0; i < 9; i++) {      // opečni obok
+    const a = -Math.PI / 2 + (i - 0.5) / 8 * Math.PI / 2;
+    g.save(); g.rotate(a); g.translate(r * 1.12, 0); g.fillStyle = ['#6d3123', '#7c3a29', '#5d281c'][i % 3];
+    g.fillRect(-r * 0.13, -r * 0.085, r * 0.26, r * 0.17); g.restore();
+  }
+  const og = g.createRadialGradient(0, 0, 0, 0, 0, r); og.addColorStop(0, '#fff3c0'); og.addColorStop(0.4, '#ffa928'); og.addColorStop(1, '#d63c08');
+  g.fillStyle = og; g.beginPath(); g.moveTo(0, 0); g.arc(0, 0, r, -Math.PI / 2, 0); g.fill(); g.restore();
+
+  // žleb
+  g.fillStyle = '#2b1711'; g.fillRect(0, kY + s * 0.03, kX - s * 0.13, s * 0.035);
+  g.fillStyle = '#ff7a2a'; g.globalAlpha = 0.75; g.fillRect(0, kY + s * 0.03, kX - s * 0.13, 2); g.globalAlpha = 1;
+  // nakovalo
+  g.fillStyle = '#33343c'; g.beginPath();
+  for (const [x, y] of [[-0.15, 0.03], [0.14, 0.03], [0.25, 0.055], [0.12, 0.1], [0.06, 0.12], [0.06, 0.18], [0.12, 0.24], [-0.12, 0.24], [-0.06, 0.18], [-0.06, 0.12], [-0.15, 0.09]]) g.lineTo(kX + x * s, kY + y * s);
+  g.fill();
+  g.strokeStyle = `rgba(255,${150 + zar * 80},${70 + zar * 110},${0.55 + K.blisk * 0.45})`; g.lineWidth = 3;
+  g.beginPath(); g.moveTo(kX - 0.15 * s, kY + 0.03 * s); g.lineTo(kX + 0.14 * s, kY + 0.03 * s); g.lineTo(kX + 0.25 * s, kY + 0.055 * s); g.stroke();
+  // oznaki udarnega mesta
+  g.fillStyle = '#ffd98a';
+  for (const k of [-1, 1]) { g.beginPath(); g.moveTo(kX + k * 0.075 * s, kY + 0.05 * s); g.lineTo(kX + k * 0.075 * s - 6, kY + 0.05 * s + 10); g.lineTo(kX + k * 0.075 * s + 6, kY + 0.05 * s + 10); g.fill(); }
+
+  // kosi
+  for (const k of K.kosi) {
+    const x = kX + k.x * s, y = kY + (k.y || 0) * s;
+    if (k.zlindra) {
+      g.save(); g.translate(x, y - s * 0.012); g.rotate(k.kot || 0); g.beginPath();
+      k.oblika.forEach((o, i) => { const a = i / 9 * 6.283; g.lineTo(Math.cos(a) * o * s * 0.047, Math.sin(a) * o * s * 0.042); });
+      g.closePath(); g.fillStyle = '#26313d'; g.fill(); g.strokeStyle = '#86a9c9'; g.lineWidth = 2.5; g.stroke(); g.restore();
+      continue;
+    }
+    const hladen = k.stanje === 'mimo';
+    g.globalCompositeOperation = 'lighter';
+    if (!hladen) { zari(S_ORANZNA, x, y, s * 0.17, 0.85); zari(S_BELA, x, y, s * 0.08, 0.6); }
+    g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
+    g.save(); g.translate(x, y); g.rotate(k.kot || 0);
+    g.fillStyle = hladen ? '#7a2a14' : '#ffe9ae'; g.strokeStyle = hladen ? '#4a1a0e' : '#ff8a24'; g.lineWidth = 3; g.beginPath();
+    if (k.stanje === 'zebelj') {     // skovan žebelj
+      const L = s * 0.062, w = s * 0.012;
+      for (const [a, b] of [[-L, -w * 2.4], [-L * 0.8, -w * 2.4], [-L * 0.8, -w], [L * 0.7, -w * 0.8], [L * 1.2, 0], [L * 0.7, w * 0.8], [-L * 0.8, w], [-L * 0.8, w * 2.4], [-L, w * 2.4]]) g.lineTo(a, b);
+      g.closePath();
+    } else g.roundRect(-s * 0.05, -s * 0.03, s * 0.1, s * 0.06, s * 0.012);
+    g.fill(); g.stroke(); g.restore();
+  }
+
+  // kladivo
+  const u = K.udar, dvig = u < 0.05 ? 0 : THREE.MathUtils.smoothstep(u, 0.05, 0.19), hy = kY - s * (0.015 + dvig * 0.2);
+  g.fillStyle = '#5b3a20'; g.fillRect(kX - s * 0.017, hy - s * 0.6, s * 0.034, s * 0.5);
+  g.fillStyle = '#8d959f'; g.beginPath(); g.roundRect(kX - s * 0.075, hy - s * 0.15, s * 0.15, s * 0.15, s * 0.012); g.fill();
+  g.fillStyle = '#5c636d'; g.fillRect(kX - s * 0.075, hy - s * 0.045, s * 0.15, s * 0.012);
+  g.fillStyle = `rgba(255,140,50,${0.35 + zar * 0.4 + K.blisk * 0.25})`; g.fillRect(kX - s * 0.07, hy - s * 0.012, s * 0.14, s * 0.012);
+
+  g.globalCompositeOperation = 'lighter';
+  if (K.blisk > 0.03) { zari(S_BELA, kX, kY, s * (0.16 + K.blisk * 0.24), K.blisk * 0.9); g.globalAlpha = 1; }
+  for (const v of K.valovi) {
+    g.globalAlpha = v.z; g.strokeStyle = '#ffb04a'; g.lineWidth = 5 * v.z;
+    g.beginPath(); g.ellipse(kX, kY, s * 0.42 * (1 - v.z) * v.m, s * 0.2 * (1 - v.z) * v.m, 0, 0, 7); g.stroke();
+  }
+  g.lineCap = 'round';
+  for (const [prag, barva] of [[0.66, '#fff0b8'], [0.33, '#ffa030'], [0, '#e0480c']]) {   // iskre se hladijo
+    g.strokeStyle = barva; g.lineWidth = 1.2 + prag * 2; g.globalAlpha = 0.45 + prag * 0.8 > 1 ? 1 : 0.45 + prag * 0.8; g.beginPath();
+    for (const i of K.iskre) if (i.z > prag && i.z <= prag + 0.34) { g.moveTo(i.x, i.y); const q = i.rep || 0.035; g.lineTo(i.x - i.vx * q, i.y - i.vy * q); }
+    g.stroke();
+  }
+  g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; g.restore();
+
+  // vročina, niz, napisi
+  const bw = Math.min(kW * 0.8, 620), bx = (kW - bw) / 2, by = Math.max(84, kH * 0.13), p = clamp(K.vroc / 100, 0, 1);
+  g.fillStyle = '#2b1711'; g.beginPath(); g.roundRect(bx, by, bw, 14, 7); g.fill();
+  if (p > 0) {
+    const lg = g.createLinearGradient(bx, 0, bx + bw, 0); lg.addColorStop(0, '#d63c08'); lg.addColorStop(0.6, '#ffa928'); lg.addColorStop(1, '#fff3c0');
+    g.save(); g.shadowColor = '#ff7a2a'; g.shadowBlur = 18; g.fillStyle = lg; g.beginPath(); g.roundRect(bx, by, Math.max(14, bw * p), 14, 7); g.fill(); g.restore();
+  }
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  if (K.niz > 1) { g.textAlign = 'left'; g.fillStyle = '#ffd98a'; g.font = `500 ${Math.round(clamp(s * 0.045, 20, 34))}px "Alegreya Sans", sans-serif`; g.fillText(`Niz ${K.niz}   ×${mnozilnik()}`, bx, by + 42); g.textAlign = 'center'; }
+  for (const n of K.napisi) {
+    g.globalAlpha = Math.min(1, n.z * 2); g.fillStyle = n.barva;
+    g.font = `500 ${Math.round(s * 0.085 * n.vel * (1 + (1 - n.z) * 0.15))}px "Grenze Gotisch", Georgia, serif`;
+    g.fillText(n.t, Math.min(kX + s * 0.27, kW - s * 0.17), kY - s * (0.17 + (1 - n.z) * 0.2));
+  }
+  g.globalAlpha = 1;
+}
+
+function oknoK(naslov, tekst, gumbek) {
+  $('kNaslov').textContent = naslov; $('kTekst').textContent = tekst; $('kZacni').textContent = gumbek; $('kOkence').hidden = false;
+}
+function odpriKovacnico() {
+  Object.assign(K, { tece: false, zeblji: 0, tocke: 0, niz: 0, vroc: 100, kosi: [], iskre: [], napisi: [], valovi: [], prej: performance.now() });
+  nadUhodom = false; drzi = null; pritisk = null; cilj.set(0, 0); oznaka.classList.remove('vidna');
+  $('kTocke').textContent = '0'; $('kZvok').textContent = K.zvok ? 'Izklopi zvok' : 'Vklopi zvok';
+  kov.showModal(); velikostKovacnice();
+  oknoK('Kuj železo', 'Udari, ko je žareč kos pod kladivom: klikni, tapni ali pritisni preslednico. Temne žlindre ne udari. Vsak zadetek neti ogenj, vsaka napaka ga hladi.', 'Začni kovati');
+  $('kZacni').focus();
+}
+function zacniKovacnico() {
+  Object.assign(K, { tece: true, cas: 0, vroc: 100, tocke: 0, niz: 0, najNiz: 0, zeblji: 0, kosi: [], napisi: [], doKosa: 0.2, udar: 9, prej: performance.now() });
+  $('kOkence').hidden = true; kp.focus();
+  if (!zvok && window.AudioContext) zvok = new AudioContext();
+  zvok?.resume();
+}
+function konecKovacnice() {
+  K.tece = false; K.vroc = 0; K.kosi = K.kosi.filter(k => k.stanje);
+  const nov = K.tocke > K.rekord;
+  if (nov) { K.rekord = K.tocke; try { localStorage.setItem('kovacnica-rekord', K.tocke); } catch {} }
+  cin(140, 1, 0.9);
+  oknoK(`${K.tocke} točk`, `Skovanih: ${K.zeblji} ${sklonZ(K.zeblji)}. Najdaljši niz: ${K.najNiz}. ${nov ? 'Nov rekord!' : `Do rekorda manjka ${K.rekord - K.tocke + 1} točk.`}`, 'Še enkrat');
+  $('kZacni').disabled = true;       // zadnji udarec ne sme pomotoma začeti nove igre
+  setTimeout(() => { $('kZacni').disabled = false; if (kov.open) $('kZacni').focus(); }, 450);
+}
+kp.addEventListener('pointerdown', e => { e.preventDefault(); udariK(); });
+kov.addEventListener('keydown', e => {
+  if (K.tece && (e.key === ' ' || e.key === 'Enter') && e.target === kp) { e.preventDefault(); if (!e.repeat) udariK(); }
+});
+$('kZacni').addEventListener('click', zacniKovacnico);
+$('kZapri').addEventListener('click', () => kov.close());
+$('kZvok').addEventListener('click', () => {
+  K.zvok = !K.zvok; $('kZvok').textContent = K.zvok ? 'Izklopi zvok' : 'Vklopi zvok';
+  try { localStorage.setItem('kovacnica-zvok', K.zvok ? 'da' : 'ne'); } catch {}
+  if (K.tece) kp.focus();
+});
+$('vstopi').addEventListener('click', odpriKovacnico);
+kov.addEventListener('close', () => {
+  K.tece = false;
+  if (K.zeblji && !cakamo) { ciljOgenj = 1; napisi('Plavž spet gori!', `Z ognjem iz tvoje kovačnice. Skovanih: ${K.zeblji} ${sklonZ(K.zeblji)}.`); }
+});
+addEventListener('resize', () => { if (kov.open) velikostKovacnice(); });
 
 /* ---------- zanka ---------- */
 function velikost() {
@@ -1088,7 +1391,7 @@ function korak(dt) {
   }
   ogenj += (ciljOgenj - ogenj) * (1 - Math.exp(-(ciljOgenj ? 1.1 : 3) * dt));
   const utrip = mirno ? 1 : 0.86 + 0.09 * Math.sin(cas * 11) + 0.07 * Math.sin(cas * 17.3);
-  zar.color.lerpColors(cHladno, cZar, ogenj * utrip);
+  zar.color.lerpColors(cHladno, cZar, Math.max(ogenj * utrip, korakUhoda(dt)));
   zar2.color.lerpColors(cHladno, cLina, ogenj * utrip);
   ogenjLuc.intensity = 7.5 * ogenj * utrip;
   steklo.material.uniforms.ogenj.value = ogenj;
@@ -1117,12 +1420,13 @@ function korak(dt) {
 }
 
 el.querySelector('h1').textContent = 'Plavž je že dolgo ugasnjen.';
-el.querySelector('p').textContent = 'V Železnikih je zadnjič gorel okoli leta 1902. Potresi kroglo in ga za božič spet prižgi.';
+el.querySelector('p').textContent = 'V Železnikih je zadnjič gorel okoli leta 1902. Potresi kroglo in ga za božič spet prižgi ali pa vstopi skozi žareči obok.';
 document.querySelector('.gumbi').hidden = false;
 
 let prej = performance.now();
 renderer.setAnimationLoop(t => {
   const dt = clamp((t - prej) / 1000, 0, 0.1); prej = t;
+  if (kov.open) return korakKovacnice(performance.now());
   if (igra.open) return korakIgre(performance.now());   // med igro krogla miruje
   for (let ost = dt; ost > 0; ost -= 1 / 60) korak(Math.min(ost, 1 / 60));
   renderer.render(scene, camera);
