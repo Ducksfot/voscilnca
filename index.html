@@ -21,8 +21,8 @@
     content: ""; position: fixed; inset: 0; opacity: var(--ogenj);
     background: radial-gradient(circle at var(--sx, 50%) 60%, #b4501f99, #6b2f2255 38%, transparent 70%);
   }
-  canvas { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: grab; }
-  canvas:active { cursor: grabbing; }
+  body > canvas { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: grab; }
+  body > canvas:active { cursor: grabbing; }
   .besedilo {
     position: fixed; left: 7vw; top: 50%; width: min(34vw, 30rem);
     transform: translateY(-50%); pointer-events: none;
@@ -40,8 +40,29 @@
   }
   button:hover { background: #f0b661; }
   button:disabled { opacity: .6; cursor: default; }
-  #kladivo { background: #0d1b2eb0; color: #f6dcae; }
-  #kladivo:hover { background: #3a2c1c; }
+  .drugi { background: #0d1b2eb0; color: #f6dcae; }
+  .drugi:hover { background: #3a2c1c; }
+  #igra {
+    width: 100vw; height: 100dvh; max-width: none; max-height: none; border: 0; padding: 1rem clamp(1rem, 4vw, 3rem) 1.5rem;
+    background: #0d1b2ef2; color: inherit;
+  }
+  #igra[open] { display: flex; flex-direction: column; gap: 1rem; }
+  #igra header { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+  #stevec, #ura { font: 500 clamp(1.7rem, 5vw, 2.6rem)/1 "Grenze Gotisch", Georgia, serif; white-space: nowrap; }
+  #ura { font-family: "Alegreya Sans", sans-serif; font-variant-numeric: tabular-nums; }
+  #ura.malo { color: #ff9a6b; }
+  #igra header button { font-size: 1rem; padding: .55em .9em; }
+  .blazina { position: relative; flex: 1; min-height: 0; }
+  .blazina > canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; user-select: none; outline: 0; }
+  #okence {
+    position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(30rem, 100%); max-height: 100%; overflow: auto;
+    padding: 1.8rem; text-align: center; background: #0d1b2e; border: 2px solid #c9973f; border-radius: 6px;
+  }
+  h2 { font: 500 clamp(2.2rem, 7vw, 3.2rem)/1 "Grenze Gotisch", Georgia, serif; }
+  #okence p { margin: .9rem 0 1.3rem; font-size: 1.15rem; }
+  #galerija { display: flex; flex-wrap: wrap; justify-content: center; gap: .3rem; margin-bottom: 1.3rem; }
+  #galerija:empty { display: none; }
+  #galerija canvas { width: 62px; height: 62px; }
   .gumbi { display: flex; flex-wrap: wrap; gap: .8rem; margin-top: 1.8rem; }
   [hidden] { display: none !important; }
   button:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
@@ -68,9 +89,23 @@
   </div>
   <div class="gumbi" hidden>
     <button id="potresi" type="button">Potresi kroglo</button>
-    <button id="kladivo" type="button">Vzemi kladivo</button>
+    <button id="kladivo" class="drugi" type="button">Vzemi kladivo</button>
+    <button id="cipke" class="drugi" type="button" hidden>Klekljaj čipke</button>
   </div>
 </main>
+
+<dialog id="igra" aria-labelledby="igraNaslov">
+  <header><span id="stevec">0 čipk</span><span id="ura">1:00</span><button id="zapri" class="drugi" type="button">Nazaj h krogli</button></header>
+  <div class="blazina">
+    <canvas tabindex="0" aria-label="Klekljarska blazina z bucikami"></canvas>
+    <div id="okence">
+      <h2 id="igraNaslov">Klekljaj čipke</h2>
+      <p id="igraTekst"></p>
+      <div id="galerija"></div>
+      <button id="zacni" type="button">Začni</button>
+    </div>
+  </div>
+</dialog>
 
 <script type="module">
 import * as THREE from 'three';
@@ -462,7 +497,22 @@ function cipka() {
     g.beginPath(); g.arc(0, -43, 8, 0, 7); g.stroke();
     g.rotate(Math.PI / 6);
   }
-  const t = new THREE.CanvasTexture(c); t.anisotropy = 4; return t;
+  return c;
+}
+/* štiri polja z vzorci; po igri jih zamenjajo čipke, ki jih naredi igralec */
+const atlas = document.createElement('canvas'); atlas.width = atlas.height = 512;
+const gAtlas = atlas.getContext('2d'), tAtlas = new THREE.CanvasTexture(atlas);
+tAtlas.anisotropy = 4;
+{ const c = cipka(); for (let i = 0; i < 4; i++) gAtlas.drawImage(c, i % 2 * 256, (i >> 1) * 256, 256, 256); }
+function cipkeVSneg(vzorci) {
+  const zadnji = vzorci.slice(-4);
+  gAtlas.clearRect(0, 0, 512, 512);
+  for (let i = 0; i < 4; i++) {        // le prva dva potegljaja, da je vzorec viden tudi pomanjšan
+    gAtlas.save(); gAtlas.translate(128 + i % 2 * 256, 128 + (i >> 1) * 256);
+    risiCipko(gAtlas, zadnji[i % zadnji.length], 112, { doKam: 2, debelina: 2, kita: false });
+    gAtlas.restore();
+  }
+  tAtlas.needsUpdate = true;
 }
 const N = innerWidth < 700 ? 1500 : 2300, CIPK = 110, STALNI = 200;  // STALNI vedno rahlo naletavajo
 const poz = new Float32Array(N * 3), hit = new Float32Array(N * 3), vel = new Float32Array(N), kot = new Float32Array(N);
@@ -494,13 +544,13 @@ gSneg.setAttribute('kot', new THREE.BufferAttribute(kot, 1));
 gSneg.boundingSphere = new THREE.Sphere(new THREE.Vector3(), R);
 const mSneg = new THREE.ShaderMaterial({
   transparent: true, depthWrite: false,
-  uniforms: { t: { value: cipka() }, skala: { value: 1 }, cas: { value: 0 } },
-  vertexShader: `attribute float vel, kot; uniform float skala, cas; varying float k, c;
-    void main(){ vec4 p = modelViewMatrix*vec4(position,1.); gl_Position = projectionMatrix*p;
+  uniforms: { t: { value: tAtlas }, skala: { value: 1 }, cas: { value: 0 } },
+  vertexShader: `attribute float vel, kot; uniform float skala, cas; varying float k, c; varying vec2 polje;
+    void main(){ polje = mod(floor(vec2(kot*7., kot*13.)), 2.); vec4 p = modelViewMatrix*vec4(position,1.); gl_Position = projectionMatrix*p;
       gl_PointSize = max(vel*skala/-p.z, 1.5); k = kot + cas*.5*sign(sin(kot*9.)); c = step(.1, vel); }`,
-  fragmentShader: `uniform sampler2D t; varying float k, c;
+  fragmentShader: `uniform sampler2D t; varying float k, c; varying vec2 polje;
     void main(){ vec2 q = gl_PointCoord-.5; float a;
-      if (c > .5) { float s = sin(k), o = cos(k); q = mat2(o,s,-s,o)*q; if (max(abs(q.x),abs(q.y))>.5) discard; a = texture2D(t, q+.5).a; }
+      if (c > .5) { float s = sin(k), o = cos(k); q = mat2(o,s,-s,o)*q; if (max(abs(q.x),abs(q.y))>.5) discard; a = texture2D(t, (polje+q+.5)*.5).a; }
       else a = smoothstep(.5,.15,length(q))*.92;
       if (a < .02) discard; gl_FragColor = vec4(1.,1.,1.,a); }`,
 });
@@ -714,7 +764,7 @@ function zadetek() {
   const smer = krogla.worldToLocal(tarca.clone().multiplyScalar(R).add(krogla.position)).normalize();
   hitrost.x -= tarca.x * 3 + 0.6; hitrost.y += 0.8;
   if (++udarci < UDARCEV) { poci(smer, 0.45 + udarci * 0.25); sunek(0.1); return; }
-  razbita = true; vRoki = false; cakamo = false; tCrep = 0;
+  razbita = odklenjeno = true; vRoki = false; cakamo = false; tCrep = 0;
   razpoke.clear(); steklo.visible = false;
   naredi(smer);
   for (let i = 0; i < N; i++) {     // sneg se usuje iz krogle
@@ -722,7 +772,7 @@ function zadetek() {
     hit[j] += poz[j] * rnd(0.2, 1.5); hit[j + 1] += rnd(0.5, 3); hit[j + 2] += poz[j + 2] * rnd(0.2, 1.5);
   }
   vihar = 0; drzi = null; cilj.set(0, 0);
-  napisi('Ups, šlo je!', 'Nič hudega. Železniki so že od nekdaj kraj mojstrov, zato jo hitro popravimo.');
+  napisi('Ups, šlo je!', 'Kroglo lahko popraviš, pod steklom pa se je skrivalo še nekaj: klekljanje čipk.');
   osveziGumba();
 }
 const ciljSneg = new Float32Array(N * 3);
@@ -766,13 +816,204 @@ function osveziGumba() {
   gumb.disabled = popravlja;
   gumb2.textContent = vRoki ? 'Odloži kladivo' : 'Vzemi kladivo';
   gumb2.hidden = razbita;
+  gumb3.hidden = !odklenjeno || vRoki || popravlja;
   platno.style.cursor = vRoki ? 'none' : '';
 }
 gumb2.addEventListener('click', () => {
   vRoki = !vRoki; drzi = null; cilj.set(0, 0);
-  if (vRoki) { obrni = false; if (!cakamo) napisi('Previdno s kladivom!', 'Udari po steklu. Koliko udarcev zdrži?'); }
+  if (vRoki) { obrni = false; if (!cakamo) napisi('Previdno s kladivom!', 'Udari po steklu. Pod njim se nekaj skriva.'); }
   osveziGumba();
 });
+
+/* ---------- igra: klekljanje čipk (odklene se, ko razbiješ kroglo) ---------- */
+const igra = document.getElementById('igra'), ip = igra.querySelector('canvas'), ig = ip.getContext('2d');
+const gumb3 = document.getElementById('cipke'), $ = id => document.getElementById(id);
+const TRAJANJE = 60, TIPKE = 'ASDFGHJKL';
+let odklenjeno = false, tece = false, preostalo = 0, izdelane = [], vzorec = [], tocka = 0, rast = 1, slavje = 0;
+let nit = null, tipkovnica = false, rekord = 0, iPrej = 0;
+try { rekord = +localStorage.getItem('cipke-rekord') || 0; } catch {}
+
+const sklon = n => n % 100 === 1 ? 'čipka' : n % 100 === 2 ? 'čipki' : [3, 4].includes(n % 100) ? 'čipke' : 'čipk';
+
+/* luknjice v vzorcu: trije obroči, enota je polmer čipke */
+const LUKNJE = [];
+for (const [r, n, z] of [[0.3, 6, 0], [0.6, 12, 0.5], [0.88, 12, 0]])
+  for (let i = 0; i < n; i++) { const a = (i + z) / n * Math.PI * 2; LUKNJE.push([Math.cos(a) * r, Math.sin(a) * r]); }
+
+function novVzorec() {
+  const n = Math.min(6 + Math.floor(izdelane.length / 2), 10), raz = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+  vzorec = [LUKNJE[Math.floor(rnd(6, LUKNJE.length))]];
+  while (vzorec.length < n) {
+    const z = vzorec.at(-1), prosti = LUKNJE.filter(l => !vzorec.includes(l));
+    const primerni = prosti.filter(l => raz(l, z) > 0.4 && raz(l, z) < 0.95);
+    const izbor = primerni.length ? primerni : prosti;
+    vzorec.push(izbor[Math.floor(Math.random() * izbor.length)]);
+  }
+  tocka = 0; rast = 1;
+}
+
+/* nariše čipko: vsak potegljaj se ponovi šestkrat in še zrcalno; do = število potegljajev (lahko decimalno) */
+function risiCipko(g, v, r, { doKam = v.length - 1, rob = 1, debelina = 1, kita = true } = {}) {
+  g.save(); g.lineCap = g.lineJoin = 'round';
+  const pot = new Path2D();
+  for (let s = 0; s < Math.min(v.length - 1, Math.ceil(doKam)); s++) {
+    const [a, b] = [v[s], v[s + 1]], kx = (a[0] + b[0]) * 0.72, ky = (a[1] + b[1]) * 0.72, konec = Math.min(1, doKam - s);
+    for (let k = 0; k <= 12; k++) {
+      const t = k / 12 * konec, u = 1 - t;
+      const x = (u * u * a[0] + 2 * u * t * kx + t * t * b[0]) * r, y = (u * u * a[1] + 2 * u * t * ky + t * t * b[1]) * r;
+      k ? pot.lineTo(x, y) : pot.moveTo(x, y);
+    }
+  }
+  const cela = new Path2D();
+  for (let i = 0; i < 6; i++) for (const z of [1, -1]) cela.addPath(pot, new DOMMatrix().rotate(i * 60).scale(z, 1));
+  if (rob > 0) {                    // zankice na robu se sklenejo na koncu
+    for (let i = 0; i < 24 * rob; i++) {
+      const a = i / 24 * Math.PI * 2, x = Math.cos(a) * r * 0.95, y = Math.sin(a) * r * 0.95, q = r * 0.115;
+      cela.moveTo(x + Math.cos(a - 1.9) * q, y + Math.sin(a - 1.9) * q); cela.arc(x, y, q, a - 1.9, a + 1.9);
+    }
+    cela.moveTo(r * 0.14, 0); cela.arc(0, 0, r * 0.14, 0, Math.PI * 2 * rob);
+  }
+  g.strokeStyle = '#fbf6ea'; g.lineWidth = r * 0.026 * debelina; g.stroke(cela);
+  if (kita) { g.strokeStyle = '#1b4034'; g.lineWidth = r * 0.008; g.setLineDash([r * 0.018, r * 0.022]); g.lineCap = 'butt'; g.stroke(cela); }
+  g.restore();
+}
+
+let iR = 100, iX = 0, iY = 0, iW = 0, iH = 0;
+function velikostIgre() {
+  const b = ip.getBoundingClientRect(), d = Math.min(devicePixelRatio, 2);
+  iW = b.width; iH = b.height;
+  ip.width = iW * d; ip.height = iH * d; ig.setTransform(d, 0, 0, d, 0, 0);
+  iX = iW / 2; iY = iH / 2; iR = Math.min(iW, iH) / 2 * 0.84;
+}
+const bucika = i => [iX + vzorec[i][0] * iR, iY + vzorec[i][1] * iR];
+
+function risiIgro(t) {
+  const g = ig;
+  g.clearRect(0, 0, iW, iH);
+  // klekljarska blazina
+  const P = iR * 1.17, bl = g.createRadialGradient(iX - P * 0.3, iY - P * 0.4, P * 0.1, iX, iY, P);
+  bl.addColorStop(0, '#2c6350'); bl.addColorStop(0.75, '#1b4034'); bl.addColorStop(1, '#102a22');
+  g.fillStyle = bl; g.beginPath(); g.arc(iX, iY, P, 0, 7); g.fill();
+  g.strokeStyle = '#c9973f'; g.lineWidth = 2; g.setLineDash([7, 6]); g.beginPath(); g.arc(iX, iY, P - 6, 0, 7); g.stroke(); g.setLineDash([]);
+  g.fillStyle = '#0c211a';
+  for (const [x, y] of LUKNJE) { g.beginPath(); g.arc(iX + x * iR, iY + y * iR, 2.5, 0, 7); g.fill(); }
+  if (!vzorec.length) return;
+
+  const f = slavje > 0 ? 1 - slavje / 0.5 : 0;
+  g.save(); g.translate(iX, iY);
+  if (f && !mirno) { const s = 1 + 0.06 * Math.sin(f * Math.PI); g.rotate(f * f * Math.PI / 3); g.scale(s, s); }
+  risiCipko(g, vzorec, iR, { doKam: Math.max(0, tocka - 2 + rast), rob: Math.min(1, f * 2) });
+  g.restore();
+  if (!tece || slavje > 0) return;
+
+  // zabodene bucike
+  for (let i = 0; i < tocka; i++) { const [x, y] = bucika(i); g.fillStyle = '#c9973f'; g.beginPath(); g.arc(x, y, 4, 0, 7); g.fill(); }
+  // nit do kleklja pod prstom
+  if (tocka > 0 && nit) {
+    const [x, y] = bucika(tocka - 1), a = Math.atan2(nit.y - y, nit.x - x);
+    g.strokeStyle = '#fbf6ea'; g.lineWidth = 2; g.beginPath(); g.moveTo(x, y); g.lineTo(nit.x, nit.y); g.stroke();
+    g.save(); g.translate(nit.x, nit.y); g.rotate(a); g.fillStyle = '#b57b43';
+    g.beginPath(); g.roundRect(-2, -5, 12, 10, 3); g.roundRect(9, -3, 26, 6, 3); g.roundRect(30, -7, 24, 14, 7); g.fill(); g.restore();
+  }
+  // naslednji buciki
+  if (tocka + 1 < vzorec.length) {
+    const [x, y] = bucika(tocka + 1);
+    g.strokeStyle = '#f0b661aa'; g.lineWidth = 2; g.beginPath(); g.arc(x, y, 8, 0, 7); g.stroke();
+  }
+  const [x, y] = bucika(tocka), u = mirno ? 0.5 : 0.5 + 0.5 * Math.sin(t / 130);
+  g.fillStyle = `rgba(255,190,80,${0.2 + u * 0.18})`; g.beginPath(); g.arc(x, y, 21 + u * 5, 0, 7); g.fill();
+  g.fillStyle = '#ffc45c'; g.beginPath(); g.arc(x, y, 13, 0, 7); g.fill();
+  if (tipkovnica) {
+    g.fillStyle = '#1c1408'; g.font = '500 17px "Alegreya Sans", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText(crka(), x, y + 1);
+  }
+}
+const crka = () => TIPKE[(LUKNJE.indexOf(vzorec[tocka]) * 5 + tocka) % TIPKE.length];
+
+function zabodi() {
+  tocka++; rast = 0;
+  if (tocka < vzorec.length) return;
+  izdelane.push(vzorec); slavje = 0.5;
+  $('stevec').textContent = `${izdelane.length} ${sklon(izdelane.length)}`;
+}
+/* poteg med dvema položajema; hiter potegljaj ne sme preskočiti bucike */
+function potegni(x0, y0, x1, y1) {
+  const doseg = Math.max(24, iR * 0.12);
+  for (let od = 0; tece && slavje <= 0 && tocka < vzorec.length;) {
+    const [x, y] = bucika(tocka), dx = x1 - x0, dy = y1 - y0, L = dx * dx + dy * dy;
+    const k = L ? clamp(((x - x0) * dx + (y - y0) * dy) / L, od, 1) : 1;
+    if (Math.hypot(x0 + dx * k - x, y0 + dy * k - y) > doseg) return;
+    od = k; zabodi();
+  }
+}
+const kje = e => { const b = ip.getBoundingClientRect(); return { x: e.clientX - b.left, y: e.clientY - b.top }; };
+ip.addEventListener('pointerdown', e => {
+  if (nit) return;
+  nit = { id: e.pointerId, ...kje(e) }; tipkovnica = false;
+  ip.setPointerCapture(e.pointerId); potegni(nit.x, nit.y, nit.x, nit.y);
+});
+ip.addEventListener('pointermove', e => {
+  if (!nit || nit.id !== e.pointerId) return;
+  const p = kje(e); potegni(nit.x, nit.y, p.x, p.y); Object.assign(nit, p);
+});
+for (const d of ['pointerup', 'pointercancel']) ip.addEventListener(d, e => { if (nit?.id === e.pointerId) nit = null; });
+igra.addEventListener('keydown', e => {
+  if (!tece || slavje > 0 || e.repeat || e.ctrlKey || e.metaKey || e.key.length !== 1 || !TIPKE.includes(e.key.toUpperCase())) return;
+  if (tipkovnica && e.key.toUpperCase() === crka()) zabodi();
+  tipkovnica = true;
+});
+
+function zaslon(naslov, tekst, gumbZacni) {
+  $('igraNaslov').textContent = naslov; $('igraTekst').textContent = tekst; $('zacni').textContent = gumbZacni;
+  $('okence').hidden = false; $('zacni').focus();
+}
+function odpriIgro() {
+  tece = false; izdelane = []; vzorec = []; nit = null;
+  $('galerija').replaceChildren(); $('ura').textContent = '1:00'; $('ura').className = ''; $('stevec').textContent = '0 čipk';
+  igra.showModal(); velikostIgre(); iPrej = performance.now();
+  zaslon('Klekljaj čipke', 'Vleci nit do bucike, ki sveti. Ko povežeš vse, je čipka narejena. Imaš eno minuto. Na tipkovnici pritiskaj črke, ki se pokažejo na bucikah.', 'Začni');
+}
+function zacniIgro() {
+  izdelane = []; slavje = 0; preostalo = TRAJANJE; tece = true; nit = null;
+  $('okence').hidden = true; $('galerija').replaceChildren(); $('stevec').textContent = '0 čipk';
+  novVzorec(); ip.focus();
+}
+function konecIgre() {
+  tece = false; nit = null;
+  const n = izdelane.length, nov = n > rekord;
+  if (nov) { rekord = n; try { localStorage.setItem('cipke-rekord', n); } catch {} }
+  for (const v of izdelane.slice(-18)) {
+    const c = document.createElement('canvas'); c.width = c.height = 128;
+    const g = c.getContext('2d'); g.translate(64, 64); risiCipko(g, v, 55, { debelina: 1.5, kita: false });
+    $('galerija').append(c);
+  }
+  vzorec = [];
+  if (n) cipkeVSneg(izdelane);
+  const ocena = n === 0 ? 'Nit se je zapletla. Poskusi še enkrat, prva čipka je najtežja.'
+    : (n < 6 ? 'Lep začetek!' : n < 12 ? 'Spretni prsti!' : 'Mojstrsko! Čipkarska šola te že čaka.') + ' Tvoje čipke bodo zdaj snežile v krogli.';
+  zaslon(`${n} ${sklon(n)}`, `${ocena} ${nov ? 'To je tvoj novi rekord.' : `Rekord: ${rekord}.`}`, 'Še enkrat');
+}
+function korakIgre(t) {
+  const dt = Math.min((t - iPrej) / 1000, 0.5); iPrej = t;
+  if (tece) {
+    preostalo -= dt;
+    const s = Math.max(0, Math.ceil(preostalo));
+    $('ura').textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+    $('ura').className = s <= 10 ? 'malo' : '';
+    rast = Math.min(1, rast + dt / 0.14);
+    if (slavje > 0 && (slavje -= dt) <= 0) novVzorec();
+    if (preostalo <= 0) konecIgre();
+  }
+  risiIgro(t);
+}
+$('zacni').addEventListener('click', zacniIgro);
+$('zapri').addEventListener('click', () => igra.close());
+gumb3.addEventListener('click', odpriIgro);
+igra.addEventListener('close', () => {
+  tece = false;
+  if (izdelane.length && !cakamo) napisi('Tvoje čipke snežijo!', razbita ? 'Popravi kroglo in poglej, kako padajo.' : 'Potresi kroglo in poglej, kako padajo.');
+});
+addEventListener('resize', () => { if (igra.open) velikostIgre(); });
 
 /* ---------- zanka ---------- */
 function velikost() {
@@ -882,6 +1123,7 @@ document.querySelector('.gumbi').hidden = false;
 let prej = performance.now();
 renderer.setAnimationLoop(t => {
   const dt = clamp((t - prej) / 1000, 0, 0.1); prej = t;
+  if (igra.open) return korakIgre(performance.now());   // med igro krogla miruje
   for (let ost = dt; ost > 0; ost -= 1 / 60) korak(Math.min(ost, 1 / 60));
   renderer.render(scene, camera);
 });
