@@ -35,10 +35,15 @@
   }
   p { margin-top: 1.1rem; font-size: clamp(1.1rem, 1.5vw, 1.4rem); line-height: 1.45; max-width: 27em; }
   button {
-    pointer-events: auto; margin-top: 1.8rem; padding: .75em 1.4em; border: 0; border-radius: 4px;
+    pointer-events: auto; padding: .75em 1.3em; border: 2px solid #e2a24a; white-space: nowrap; border-radius: 4px;
     background: #e2a24a; color: #1c1408; font: 500 1.15rem "Alegreya Sans", sans-serif; cursor: pointer;
   }
   button:hover { background: #f0b661; }
+  button:disabled { opacity: .6; cursor: default; }
+  #kladivo { background: #0d1b2eb0; color: #f6dcae; }
+  #kladivo:hover { background: #3a2c1c; }
+  .gumbi { display: flex; flex-wrap: wrap; gap: .8rem; margin-top: 1.8rem; }
+  [hidden] { display: none !important; }
   button:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
   @media (max-aspect-ratio: 1/1) {
     .besedilo {
@@ -47,7 +52,8 @@
     }
     h1 { font-size: clamp(2.5rem, 11vw, 4.6rem); }
     p { margin-top: .6rem; }
-    button { margin: 0; }
+    .gumbi { margin: 0; justify-content: center; gap: .6rem; }
+    button { padding: .75em 1em; }
   }
 </style>
 <script type="importmap">
@@ -60,7 +66,10 @@
     <h1>Vesel božič iz Železnikov</h1>
     <p>Naj bo pri vas toplo kot ob plavžu.</p>
   </div>
-  <button id="potresi" type="button" hidden>Potresi kroglo</button>
+  <div class="gumbi" hidden>
+    <button id="potresi" type="button">Potresi kroglo</button>
+    <button id="kladivo" type="button">Vzemi kladivo</button>
+  </div>
 </main>
 
 <script type="module">
@@ -520,6 +529,7 @@ function napisi(naslov, tekst) {
   }, 600);
 }
 function sunek(moc) {           // moc 0–1
+  if (razbita) return;
   vihar = Math.min(1, vihar + moc);
   for (let i = 0; i < N; i++) {
     if (Math.random() > moc * 1.3) continue;
@@ -538,12 +548,14 @@ function sunek(moc) {           // moc 0–1
 const odmik = new THREE.Vector2(), hitrost = new THREE.Vector2(), cilj = new THREE.Vector2();
 let vrt = -0.25, vrtHit = 0, drzi = null, obrni = false;
 platno.addEventListener('pointerdown', e => {
-  if (drzi) return;
+  if (vRoki) { if (nameri(e)) zamahni(); return; }
+  if (drzi || razbita) return;
   obrni = false;
   drzi = { id: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now() };
   platno.setPointerCapture(e.pointerId);
 });
 platno.addEventListener('pointermove', e => {
+  if (vRoki) { if (tUdarec < 0) nameri(e); return; }
   if (!drzi || e.pointerId !== drzi.id) return;
   const t = performance.now(), dx = e.clientX - drzi.x, dy = e.clientY - drzi.y;
   const m = Math.min(innerWidth, innerHeight), v = Math.hypot(dx, dy) / m / Math.max(t - drzi.t, 8) * 1000;
@@ -563,7 +575,7 @@ function poslusajTelefon() {
   gibanje = true;
   addEventListener('devicemotion', e => {
     const a = e.acceleration;
-    if (!a || a.x === null) return;
+    if (!a || a.x === null || razbita || vRoki) return;
     const g = Math.hypot(a.x, a.y, a.z);
     if (g > 11 && cas - zadnjiSunek > 0.09) { sunek(0.22); hitrost.x += clamp(a.x * 0.12, -3, 3); }
   });
@@ -571,9 +583,195 @@ function poslusajTelefon() {
 const DM = window.DeviceMotionEvent;
 if (DM && !DM.requestPermission) poslusajTelefon();
 gumb.addEventListener('click', () => {
+  if (razbita) return popravi();
+  if (vRoki) {
+    if (tUdarec < 0) tarca.set(rnd(-0.55, 0.55), rnd(-0.15, 0.6), 0.85).normalize();
+    return zamahni();
+  }
   if (DM?.requestPermission && !gibanje) DM.requestPermission().then(r => r === 'granted' && poslusajTelefon()).catch(() => {});
   sunek(0.9);
   if (!mirno) { hitrost.x += (Math.random() < 0.5 ? -1 : 1) * 7; hitrost.y += 3; }
+});
+
+/* ---------- kladivo, razpoke in črepinje ---------- */
+const UDARCEV = 3, T_MAX = 2.5, TEZA = 6, MIZA = -3.27;
+let vRoki = false, razbita = false, popravlja = false, udarci = 0, tCrep = 0, tUdarec = -1, jeUdaril = false;
+
+const kladivo = new THREE.Group(), rocaj = new THREE.Group();
+kladivo.visible = false; kladivo.add(rocaj); scene.add(kladivo);
+const ROCAJ = 1.75, GLAVA = 0.46;
+{
+  const jeklo = mat(0xaab2bb, { metalness: 0.05, roughness: 0.45 });
+  mesh(new THREE.CylinderGeometry(0.07, 0.095, ROCAJ + 0.3, 14), mat(0x9a6a3a, { roughness: 0.6 }), rocaj, 0, ROCAJ / 2 + 0.05);
+  mesh(new THREE.BoxGeometry(0.34, 0.36, GLAVA * 1.5), jeklo, rocaj, 0, ROCAJ);
+  for (const s of [-1, 1]) mesh(new THREE.BoxGeometry(0.4, 0.42, GLAVA * 0.3), jeklo, rocaj, 0, ROCAJ, s * GLAVA * 0.85);
+}
+const tarca = new THREE.Vector3(0.45, 0.25, 0.85).normalize();   // smer od središča krogle
+{
+  const x = new THREE.Vector3(), y = new THREE.Vector3(), m = new THREE.Matrix4(), o = new THREE.Vector3();
+  var postaviKladivo = () => {
+    y.set(-0.45, 1, 0).addScaledVector(tarca, -y.dot(tarca)).normalize();
+    x.crossVectors(y, tarca);
+    kladivo.quaternion.setFromRotationMatrix(m.makeBasis(x, y, tarca));
+    o.set(0, ROCAJ, -GLAVA).applyQuaternion(kladivo.quaternion);
+    kladivo.position.copy(tarca).multiplyScalar(R).add(krogla.position).sub(o);
+  };
+}
+const zarek = new THREE.Raycaster();
+function nameri(e) {                // vrne false, če kazalec ni pri krogli
+  zarek.setFromCamera(new THREE.Vector2(e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2), camera);
+  const s = new THREE.Sphere(krogla.position, R), p = new THREE.Vector3();
+  const zadel = zarek.ray.intersectSphere(s, p);
+  if (!zadel) zarek.ray.closestPointToPoint(krogla.position, p);
+  p.sub(krogla.position);
+  const blizu = p.length() < R * 1.15;
+  p.normalize(); p.y = Math.max(p.y, -0.55);
+  tarca.copy(p.normalize());
+  return blizu;
+}
+function zamahni() {
+  if (vRoki && !razbita && tUdarec < 0) { tUdarec = 0; jeUdaril = false; }
+}
+
+/* razpoke: tanki trakovi po površini stekla */
+const razpoke = new THREE.Group(); krogla.add(razpoke);
+const mRazpoka = new THREE.MeshBasicMaterial({ color: 0xf4faff, transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false });
+function poci(smer, doseg) {        // smer v koordinatah krogle
+  const t1 = new THREE.Vector3(0, 1, 0.01).cross(smer).normalize(), t2 = smer.clone().cross(t1), p = [];
+  const tocka = (a, r) => smer.clone().multiplyScalar(Math.cos(r))
+    .addScaledVector(t1, Math.sin(r) * Math.cos(a)).addScaledVector(t2, Math.sin(r) * Math.sin(a)).multiplyScalar(R + 0.012);
+  const crta = (A, B, w0, w1) => {
+    const s = B.clone().sub(A).cross(A).normalize();
+    const a = A.clone().addScaledVector(s, w0), b = A.clone().addScaledVector(s, -w0), c = B.clone().addScaledVector(s, w1), d = B.clone().addScaledVector(s, -w1);
+    for (const v of [a, b, c, b, d, c]) p.push(v.x, v.y, v.z);
+  };
+  const zarki = 11, mreza = [];
+  for (let i = 0; i < zarki; i++) {
+    let a = (i + rnd(-0.3, 0.3)) / zarki * 6.283;
+    const dolg = doseg * rnd(0.55, 1.1), n = 7, tt = [];
+    for (let k = 0; k <= n; k++) { tt.push(tocka(a, dolg * k / n)); a += rnd(-0.16, 0.16); }
+    for (let k = 0; k < n; k++) crta(tt[k], tt[k + 1], 0.017 * (1 - k / n), 0.017 * (1 - (k + 1) / n));
+    crta(tt[4], tocka(a + rnd(0.2, 0.4) * (i % 2 ? 1 : -1), dolg * rnd(0.75, 0.95)), 0.007, 0);
+    mreza.push(tt);
+  }
+  for (const k of [1, 2, 3]) for (let i = 0; i < zarki; i++)
+    if (Math.random() < 0.72) crta(mreza[i][k], mreza[(i + 1) % zarki][k], 0.006, 0.006);
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
+  const o = new THREE.Mesh(g, mRazpoka); o.renderOrder = 11; razpoke.add(o);
+}
+
+/* črepinje: let je funkcija časa, zato je popravilo isti posnetek nazaj */
+const mCrep = new THREE.ShaderMaterial({
+  transparent: true, depthWrite: false, side: THREE.DoubleSide,
+  uniforms: { T: { value: 0 } },
+  vertexShader: `attribute vec3 c, hit, bar; attribute vec4 os; attribute vec2 cas; uniform float T; varying vec3 n, v, b;
+    vec3 vrti(vec3 p, vec3 a, float f){ return p*cos(f) + cross(a,p)*sin(f) + a*dot(a,p)*(1.-cos(f)); }
+    void main(){
+      float t = clamp(T - cas.y, 0., cas.x), lezi = smoothstep(.85, 1., t/cas.x);
+      vec3 r = vrti(position - c, os.xyz, os.w*t); r.y *= mix(1., .05, lezi);
+      vec3 N = mix(vrti(normal, os.xyz, os.w*t), vec3(0.,1.,0.), lezi);
+      vec4 p = modelViewMatrix * vec4(c + hit*t - vec3(0.,${(TEZA / 2).toFixed(1)}*t*t,0.) + r, 1.);
+      n = normalize(normalMatrix*N); v = normalize(-p.xyz); b = bar; gl_Position = projectionMatrix*p; }`,
+  fragmentShader: `varying vec3 n, v, b;
+    void main(){
+      float f = 1. - abs(dot(normalize(n), normalize(v)));
+      float rob = 1. - smoothstep(0., .05, min(b.x, min(b.y, b.z)));
+      float blisk = pow(abs(dot(normalize(n), normalize(vec3(-.5,.7,.6)))), 24.);
+      gl_FragColor = vec4(mix(vec3(.72,.86,1.), vec3(1.), blisk), .12 + f*f*.4 + rob*.45 + blisk*.5); }`,
+});
+let crepinje = null;
+function naredi(smer) {
+  if (crepinje) { krogla.remove(crepinje); crepinje.geometry.dispose(); }
+  const vir = new THREE.IcosahedronGeometry(1, 3).attributes.position, A = { position: [], normal: [], c: [], hit: [], bar: [], os: [], cas: [] };
+  const zamik = new Map(), T3 = [0, 1, 2].map(() => new THREE.Vector3()), c = new THREE.Vector3(), os = new THREE.Vector3();
+  for (let i = 0; i < vir.count; i += 3) {
+    T3.forEach((q, k) => {          // isto oglišče dobi v vseh trikotnikih isti naključni zamik
+      q.fromBufferAttribute(vir, i + k);
+      const kljuc = [q.x, q.y, q.z].map(e => Math.round(e * 500)).join();
+      if (!zamik.has(kljuc)) zamik.set(kljuc, new THREE.Vector3(rnd(-1, 1), rnd(-1, 1), rnd(-1, 1)).multiplyScalar(0.085));
+      q.add(zamik.get(kljuc)).normalize().multiplyScalar(R);
+    });
+    c.copy(T3[0]).add(T3[1]).add(T3[2]).divideScalar(3);
+    if (c.y < -2.05) continue;      // ta del tiči v podstavku
+    const vy = rnd(0.3, 2.6), tl = (vy + Math.sqrt(vy * vy + 2 * TEZA * (c.y - MIZA))) / TEZA;
+    const r0 = Math.hypot(c.x, c.z), a = Math.atan2(c.z, c.x) + rnd(-0.25, 0.25), r1 = Math.max(r0 + 0.3, rnd(2.8, 5.2));
+    const hx = (Math.cos(a) * r1 - c.x) / tl, hz = (Math.sin(a) * r1 - c.z) / tl;
+    os.set(rnd(-1, 1), rnd(-1, 1), rnd(-1, 1)).normalize();
+    const w = rnd(-7, 7), zam = c.distanceTo(smer.clone().multiplyScalar(R)) * 0.045;
+    T3.forEach((q, k) => {
+      A.position.push(q.x, q.y, q.z); A.normal.push(c.x / R, c.y / R, c.z / R); A.c.push(c.x, c.y, c.z);
+      A.hit.push(hx, vy, hz); A.bar.push(+(k === 0), +(k === 1), +(k === 2)); A.os.push(os.x, os.y, os.z, w); A.cas.push(tl, zam);
+    });
+  }
+  const g = new THREE.BufferGeometry();
+  for (const k in A) g.setAttribute(k, new THREE.Float32BufferAttribute(A[k], k === 'os' ? 4 : k === 'cas' ? 2 : 3));
+  crepinje = new THREE.Mesh(g, mCrep);
+  crepinje.frustumCulled = false; crepinje.renderOrder = 9; krogla.add(crepinje);
+}
+
+function zadetek() {
+  const smer = krogla.worldToLocal(tarca.clone().multiplyScalar(R).add(krogla.position)).normalize();
+  hitrost.x -= tarca.x * 3 + 0.6; hitrost.y += 0.8;
+  if (++udarci < UDARCEV) { poci(smer, 0.45 + udarci * 0.25); sunek(0.1); return; }
+  razbita = true; vRoki = false; cakamo = false; tCrep = 0;
+  razpoke.clear(); steklo.visible = false;
+  naredi(smer);
+  for (let i = 0; i < N; i++) {     // sneg se usuje iz krogle
+    const j = i * 3; lezi[i] = 0;
+    hit[j] += poz[j] * rnd(0.2, 1.5); hit[j + 1] += rnd(0.5, 3); hit[j + 2] += poz[j + 2] * rnd(0.2, 1.5);
+  }
+  vihar = 0; drzi = null; cilj.set(0, 0);
+  napisi('Ups, šlo je!', 'Nič hudega. Železniki so že od nekdaj kraj mojstrov, zato jo hitro popravimo.');
+  osveziGumba();
+}
+const ciljSneg = new Float32Array(N * 3);
+function popravi() {
+  if (!razbita || popravlja) return;
+  popravlja = true; tCrep = Math.min(tCrep, T_MAX);
+  const prejsnje = poz.slice();
+  for (let i = 0; i < N; i++) naTla(i);
+  ciljSneg.set(poz); poz.set(prejsnje);
+  osveziGumba();
+}
+function korakKladiva(dt) {
+  if (razbita) {
+    tCrep += popravlja ? -1.5 * dt : dt;
+    if (popravlja) {
+      const f = 1 - Math.exp(-3.5 * dt);
+      for (let k = 0; k < N * 3; k++) poz[k] += (ciljSneg[k] - poz[k]) * f;
+      if (tCrep <= 0) {
+        poz.set(ciljSneg); razbita = popravlja = false; udarci = 0;
+        krogla.remove(crepinje); crepinje.geometry.dispose(); crepinje = null; steklo.visible = true;
+        osveziGumba(); sunek(0.8);
+      }
+    }
+    mCrep.uniforms.T.value = Math.max(tCrep, 0);
+  }
+  kladivo.visible = vRoki;
+  if (!vRoki) { tUdarec = -1; return; }
+  let k = 0.95 + (mirno ? 0 : Math.sin(cas * 2.2) * 0.05);
+  if (tUdarec >= 0) {
+    tUdarec += dt;
+    k = tUdarec < 0.11 ? 0.95 * (1 - (tUdarec / 0.11) ** 2) : 0.95 * THREE.MathUtils.smoothstep(tUdarec, 0.13, 0.42);
+    if (tUdarec >= 0.11 && !jeUdaril) { jeUdaril = true; zadetek(); }
+    if (tUdarec > 0.42) tUdarec = -1;
+  }
+  rocaj.rotation.x = k;
+  postaviKladivo();
+}
+const gumb2 = document.getElementById('kladivo');
+function osveziGumba() {
+  gumb.textContent = razbita ? (popravlja ? 'Popravljam …' : 'Popravi kroglo') : vRoki ? 'Udari' : 'Potresi kroglo';
+  gumb.disabled = popravlja;
+  gumb2.textContent = vRoki ? 'Odloži kladivo' : 'Vzemi kladivo';
+  gumb2.hidden = razbita;
+  platno.style.cursor = vRoki ? 'none' : '';
+}
+gumb2.addEventListener('click', () => {
+  vRoki = !vRoki; drzi = null; cilj.set(0, 0);
+  if (vRoki) { obrni = false; if (!cakamo) napisi('Previdno s kladivom!', 'Udari po steklu. Koliko udarcev zdrži?'); }
+  osveziGumba();
 });
 
 /* ---------- zanka ---------- */
@@ -609,17 +807,24 @@ function korak(dt) {
   krogla.position.set(odmik.x, odmik.y, 0);
   krogla.rotation.set(0, vrt, -odmik.x * 0.28);
 
+  korakKladiva(dt);
+
   // sneg
   vihar *= Math.exp(-0.75 * dt);
   let vZraku = 0;
   const upor = Math.exp(-1.5 * dt);
   for (let i = 0; i < N; i++) {
-    if (lezi[i]) continue;
+    if (lezi[i] || popravlja) continue;
     const j = i * 3, x = poz[j], y = poz[j + 1], z = poz[j + 2], w = vihar * 5;
     hit[j]     = hit[j] * upor     + (-z * w * 0.6 + Math.sin(y * 2.3 + cas * 1.3 + i) * (0.25 + w)) * dt;
     hit[j + 2] = hit[j + 2] * upor + ( x * w * 0.6 + Math.cos(y * 1.9 + cas * 1.1 + i) * (0.25 + w)) * dt;
     hit[j + 1] = hit[j + 1] * upor + (-(0.75 + (i % 7) * 0.05) + Math.sin(x * 2 + z * 2 + cas * 2 + i) * w * 0.8) * dt;
     poz[j] += hit[j] * dt; poz[j + 1] += hit[j + 1] * dt; poz[j + 2] += hit[j + 2] * dt;
+    if (razbita) {                                 // brez stekla pada po pokrajini ali na mizo
+      const zunaj = Math.hypot(poz[j], poz[j + 2]) > 2.45, dno = zunaj ? MIZA : visina(poz[j], poz[j + 2]) + 0.01;
+      if (poz[j + 1] <= dno) { poz[j + 1] = dno; hit.fill(0, j, j + 3); lezi[i] = 1; }
+      continue;
+    }
     vSteklo(i);
     if (poz[j + 1] <= visina(poz[j], poz[j + 2]) + 0.01) {
       if (i < STALNI && vihar < 0.05) {           // stalni kosmiči začnejo znova pri vrhu
@@ -672,7 +877,7 @@ function korak(dt) {
 
 el.querySelector('h1').textContent = 'Plavž je že dolgo ugasnjen.';
 el.querySelector('p').textContent = 'V Železnikih je zadnjič gorel okoli leta 1902. Potresi kroglo in ga za božič spet prižgi.';
-gumb.hidden = false;
+document.querySelector('.gumbi').hidden = false;
 
 let prej = performance.now();
 renderer.setAnimationLoop(t => {
